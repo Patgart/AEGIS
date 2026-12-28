@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% block title %}{{ kinds[kind] }} - AEGIS{% endblock %}
+{% macro field(name, label, hint="", required=true, type="text", placeholder="") %}
+<label>{{ label }}{% if not required %} <span class="muted">(optional)</span>{% endif %}
+<input name="{{ name }}" type="{{ type }}" value="{{ v.get(name, '') if type != 'password' else '' }}" placeholder="{{ placeholder }}" {% if required %}required{% endif %} autocomplete="off" spellcheck="false">
+{% if hint %}<small>{{ hint }}</small>{% endif %}</label>
+{% endmacro %}
+{% block main %}
+<h1>{{ "Edit" if row else "Connect" }}: {{ kinds[kind] }}</h1>
+{% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+{% if kind == "graph" %}
+<h2>1. Create the app in Entra</h2>
+<ol>
+<li>In the <a href="https://entra.microsoft.com" rel="noreferrer">Entra admin center</a>, open App registrations and create an app. Single tenant, no redirect address.</li>
+<li>Under Certificates &amp; secrets, upload <a href="{{ '/mailboxes/%s/certificate.cer'|format(row.id) if row else '/mailboxes/certificate.cer' }}">this certificate</a>. It is valid until {{ cert.expires|day }}. The private key stays in AEGIS.<br><small>Thumbprint {{ cert.thumbprint }}</small></li>
+<li>Under API permissions, remove everything. <strong>Do not grant Mail.Read there</strong>, because that opens every mailbox in your tenant.</li>
+<li>Open the same app under Enterprise applications. The object ID you need below is the one shown there.</li>
+</ol>
+<h2>2. Enter the details</h2>
+{% endif %}
+<form method="post" action="{{ '/mailboxes/%s/edit'|format(row.id) if row else '/mailboxes' }}">
+<input type="hidden" name="kind" value="{{ kind }}">
+{{ field("name", "Name in AEGIS", required=false) }}
+{% if kind != "graph" %}
+{{ field("server", "Server name", "Must match the name in the server's certificate.", placeholder="mail.example.com") }}
+{% endif %}
+{% if kind == "graph" %}
+{{ field("tenant_id", "Directory (tenant) ID") }}
+{{ field("app_id", "Application (client) ID") }}
+{{ field("object_id", "Object ID from Enterprise applications") }}
+{% endif %}
+{% if kind != "imap" %}
+{{ field("mailbox", "Report mailbox", placeholder="dmarc@example.com") }}
+{% endif %}
+{{ field("folder", "Folder", "Empty means the inbox. Reports is a folder below the inbox, /Reports is one beside it." if kind != "imap" else "Empty means the inbox. Otherwise the full name as the server knows it.", required=false) }}
+{% if kind == "ews" %}
+{{ field("username", "Service account", "The account needs a mailbox of its own.", placeholder="EXAMPLE\\svc-aegis") }}
+{% elif kind == "imap" %}
+{{ field("username", "User name") }}
+{% endif %}
+{% if kind != "graph" %}
+{{ field("password", "Password", "Leave empty to keep the stored password." if row else "Stored encrypted.", type="password", required=not row) }}
+{% endif %}
+{% if kind == "ews" %}
+<label>Sign-in method <select name="auth">
+<option value="ntlm">NTLM (standard)</option>
+<option value="basic" {% if v.get("auth") == "basic" %}selected{% endif %}>Basic, if it is enabled for EWS</option></select></label>
+{% endif %}
+{% if kind != "imap" %}
+{{ field("control_mailbox", "Second mailbox that must stay closed", "AEGIS tries to open its inbox and expects a refusal. It reads no messages there.", required=(kind == "graph")) }}
+{% endif %}
+{% if kind != "graph" %}
+<label>Certificate of your own authority <span class="muted">(optional)</span>
+<textarea name="ca" rows="5" spellcheck="false" placeholder="-----BEGIN CERTIFICATE-----">{{ v.get("ca", "") }}</textarea>
+<small>Needed when an internal authority issued the server's certificate. PEM text, also several certificates.</small></label>
+{% endif %}
+<button>Save and continue</button>
+</form>
+{% endblock %}

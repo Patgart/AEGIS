@@ -1,0 +1,103 @@
+"""SQLite storage and encryption of stored credentials."""
+
+import json
+import os
+import secrets
+import sqlite3
+import time
+from contextlib import contextmanager
+from pathlib import Path
+
+from cryptography.fernet import Fernet
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS users (
+  id INTEGER PRIMARY KEY, name TEXT UNIQUE NOT NULL, password_hash TEXT NOT NULL,
+  session_epoch INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS mailboxes (
+  id INTEGER PRIMARY KEY, name TEXT NOT NULL, kind TEXT NOT NULL,
+  config TEXT NOT NULL, secret BLOB NOT NULL,
+  enabled INTEGER NOT NULL DEFAULT 0,       -- set only by a passed test
+  test_result TEXT, tested_at INTEGER,
+  last_ok INTEGER, last_try INTEGER, last_error TEXT,
+  full_scan_at INTEGER,                     -- last complete pass over the whole window
+  scan_request INTEGER NOT NULL DEFAULT 0,  -- raised to ask for another complete pass
+  progress TEXT);
+CREATE TABLE IF NOT EXISTS messages (
+  mailbox_id INTEGER NOT NULL REFERENCES mailboxes(id) ON DELETE CASCADE,
+  key TEXT NOT NULL,                        -- SHA-256 of the server's message ID
+  status TEXT NOT NULL,                     -- report, duplicate, unclaimed, ignored, error
+  domain TEXT, detail TEXT, received INTEGER, auth TEXT,
+  PRIMARY KEY (mailbox_id, key));
+CREATE INDEX IF NOT EXISTS messages_status ON messages(status, domain);
+CREATE TABLE IF NOT EXISTS domains (
+  name TEXT PRIMARY KEY, added_at INTEGER NOT NULL, dns TEXT, dns_checked_at INTEGER);
+CREATE TABLE IF NOT EXISTS reports (
+  id INTEGER PRIMARY KEY, domain TEXT NOT NULL, policy_domain TEXT NOT NULL,
+  org TEXT NOT NULL, report_id TEXT NOT NULL, begin INTEGER NOT NULL, end INTEGER NOT NULL,
+  policy TEXT NOT NULL,
+  mailbox_id INTEGER REFERENCES mailboxes(id) ON DELETE SET NULL,
+  UNIQUE (policy_domain, org, report_id, begin));
+CREATE INDEX IF NOT EXISTS reports_domain ON reports(domain, end);
+CREATE TABLE IF NOT EXISTS records (
+  report INTEGER NOT NULL REFERENCES reports(id) ON DELETE CASCADE,
+  ip TEXT NOT NULL, count INTEGER NOT NULL, disposition TEXT,
+  dkim_aligned INTEGER NOT NULL, spf_aligned INTEGER NOT NULL,
+  header_from TEXT, dkim TEXT, spf TEXT);
+CREATE INDEX IF NOT EXISTS records_report ON records(report);
+"""
+
+
+class Store:
+    def __init__(self, data_dir, secrets_dir):
+        self.data_dir, secrets_dir = Path(data_dir), Path(secrets_dir)
+        self.data_dir.mkdir(parents=True, exist_ok=True)
+        secrets_dir.mkdir(parents=True, exist_ok=True)
+        self.path = self.data_dir / "aegis.db"
+        self.session_key = self._key_file(secrets_dir / "session.key")
+        self._fernet = Fernet(self._key_file(secrets_dir / "credentials.key", Fernet.generate_key))
+        with self.db() as db:
+            db.execute("PRAGMA journal_mode=WAL")
+            db.executescript(SCHEMA)
+        os.chmod(self.path, 0o600)
+
+    @staticmethod
+    def _key_file(path, make=lambda: secrets.token_urlsafe(48).encode()):
+        try:
+            fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        except FileExistsError:
+            return path.read_bytes()
+        with os.fdopen(fd, "wb") as f:
+            f.write(make())
+        return path.read_bytes()
+
+    @contextmanager
+    def db(self):
+        db = sqlite3.connect(self.path, timeout=30)
+        db.row_factory = sqlite3.Row
+        db.execute("PRAGMA foreign_keys=ON")
+        try:
+            with db:
+                yield db
+        finally:
+            db.close()
+
+    def encrypt(self, data: dict) -> bytes:
+        return self._fernet.encrypt(json.dumps(data).encode())
+
+    def decrypt(self, blob: bytes) -> dict:
+        return json.loads(self._fernet.decrypt(blob))
+
+    def setting(self, key, default=None):
+        with self.db() as db:
+            row = db.execute("SELECT value FROM settings WHERE key=?", (key,)).fetchone()
+        return row["value"] if row else default
+
+    def set_setting(self, key, value):
+        with self.db() as db:
+            db.execute("INSERT OR REPLACE INTO settings VALUES (?,?)", (key, value))
+
+
+def now() -> int:
+    return int(time.time())

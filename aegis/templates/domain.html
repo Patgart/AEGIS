@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block title %}{{ d.name }} - AEGIS{% endblock %}
+{% macro pct(part, all) %}{% if all %}{{ "%.1f"|format(100 * part / all) }} %{% else %}no data{% endif %}{% endmacro %}
+{% block main %}
+<div class="head"><h1>{{ d.name }}</h1><form method="post" action="/domains/{{ d.name }}/check"><button class="quiet">Check DNS again</button></form></div>
+<h2>DNS now</h2>
+<div class="scroll"><table><tbody>
+{% for key, label in (("dmarc", "DMARC"), ("spf", "SPF"), ("mx", "Mail servers")) %}
+{% set x = dns.get(key, {"values": [], "error": "not checked"}) %}
+<tr><th>{{ label }}</th><td>{% if x.error %}<span class="tag warn">Could not check</span> <small>{{ x.error }}</small>
+{% elif not x["values"] %}<span class="tag bad">No record at this name</span>
+{% else %}{% if x["values"]|length > 1 and key != "mx" %}<span class="tag bad">More than one record</span><br>{% endif %}
+{% for value in x["values"] %}<code>{{ value }}</code><br>{% endfor %}{% endif %}</td></tr>
+{% endfor %}
+</tbody></table></div>
+<p class="muted">Checked {{ d.dns_checked_at|ago }}. This version checks DNS only when you ask. A subdomain without its own DMARC record can inherit one from the domain above it.</p>
+
+<h2>Senders, last 30 days</h2>
+{% if senders %}
+<div class="scroll"><table>
+<thead><tr><th>Address</th><th class="num">Mails</th><th class="num">Pass DMARC</th><th class="num">By DKIM</th><th class="num">By SPF</th></tr></thead>
+<tbody>{% for s in senders %}
+<tr><td><code>{{ s.ip }}</code></td><td class="num">{{ "{:,}".format(s.mails) }}</td><td class="num">{{ pct(s.passed, s.mails) }}</td><td class="num">{{ pct(s.dkim, s.mails) }}</td><td class="num">{{ pct(s.spf, s.mails) }}</td></tr>
+{% endfor %}</tbody></table></div>
+{% if senders|length == 100 %}<p class="muted">The 100 largest senders are shown.</p>{% endif %}
+{% else %}<p>No reports cover the last 30 days.</p>{% endif %}
+
+<h2>Reports</h2>
+{% if reports %}
+<p>{{ total.n }} reports, the oldest starts on {{ total.first|day }}.{% if total.n > 50 %} The latest 50 are shown.{% endif %}</p>
+<div class="scroll"><table>
+<thead><tr><th>Period</th><th>From</th><th>For</th><th>Policy</th><th class="num">Mails</th><th class="num">Pass DMARC</th></tr></thead>
+<tbody>{% for r in reports %}
+<tr><td>{{ r.begin|day }} to {{ r.end|day }}</td><td>{{ r.org }}</td><td>{{ r.policy_domain }}</td><td>{{ (r.policy|loads).p }}</td><td class="num">{{ "{:,}".format(r.mails or 0) }}</td><td class="num">{{ pct(r.passed, r.mails) }}</td></tr>
+{% endfor %}</tbody></table></div>
+{% else %}<p>No reports yet. After adding a domain, AEGIS reads the connected mailboxes again.</p>{% endif %}
+
+<h2>Remove</h2>
+<form class="inline" method="post" action="/domains/{{ d.name }}/delete">
+<label class="check"><input type="checkbox" name="confirm" value="yes" required> Remove this domain and its stored reports. The mailbox is not changed.</label><button class="danger">Remove</button>
+</form>
+{% endblock %}

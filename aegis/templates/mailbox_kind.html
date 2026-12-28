@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block title %}Add mailbox - AEGIS{% endblock %}
+{% block main %}
+<h1>Where is the mailbox?</h1>
+<ul class="choices">
+<li><a href="?kind=graph"><strong>Exchange Online</strong> Microsoft 365, through Microsoft Graph with a certificate</a></li>
+<li><a href="?kind=ews"><strong>Local Exchange</strong> Exchange Server, through Exchange Web Services with a service account</a></li>
+<li><a href="?kind=imap"><strong>Other mail server</strong> IMAP over TLS on port 993</a></li>
+</ul>
+{% endblock %}

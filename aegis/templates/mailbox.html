@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% block title %}{{ m.name }} - AEGIS{% endblock %}
+{% block main %}
+<div class="head"><h1>{{ m.name }}</h1><a class="button quiet" href="/mailboxes/{{ m.id }}/edit">Edit</a></div>
+<p>{{ kinds[m.kind] }}, folder {{ c.folder or "inbox" }}{% if cert %}, certificate valid until {{ cert.expires|day }}{% endif %}</p>
+{% if m.last_error %}{% set e = m.last_error|loads %}
+<div class="error" role="alert"><strong>The last read failed.</strong> {{ e.text }}{% if e.detail %}<br><small>{{ e.detail }}</small>{% endif %}</div>{% endif %}
+
+{% if script %}
+<h2>Permission</h2>
+<p>Run this once. It gives read access to {{ 'this mailbox' if m.kind == 'graph' else 'the report folder' }} only.</p>
+<pre tabindex="0">{{ script }}</pre>
+{% if m.kind == "graph" %}<p>Exchange Online can take 30 minutes to 2 hours to apply it. The two test commands show the result at once.</p>{% endif %}
+{% endif %}
+
+<h2>Test</h2>
+<form method="post" action="/mailboxes/{{ m.id }}/test"><button>{{ "Test again" if m.test_result else "Test connection" }}</button></form>
+{% if m.test_result %}
+<ul class="steps">
+{% for s in m.test_result|loads %}
+<li><span class="tag {{ 'good' if s.ok else ('info' if s.ok is none else 'bad') }}">{{ "OK" if s.ok else ("Note" if s.ok is none else "Failed") }}</span>
+<div>{{ s.text }}{% if s.detail %}<br><small>{{ s.detail }}</small>{% endif %}</div></li>
+{% endfor %}
+</ul>
+<p>Tested {{ m.tested_at|ago }}. {% if m.enabled %}AEGIS reads this mailbox every 15 minutes.{% else %}AEGIS does not read this mailbox until every step passes.{% endif %}</p>
+<p><a href="/mailboxes/{{ m.id }}/result.txt">Test result as text</a>, without names, addresses or credentials</p>
+{% endif %}
+
+{% if m.enabled %}
+<h2>Reading</h2>
+<p>{% if m.progress %}<span class="tag info">Reading</span> {{ m.progress }}{% else %}Last read {{ m.last_ok|ago }}.{% endif %}
+{% if stats.oldest %} The oldest report mail is from {{ stats.oldest|day }}.{% endif %}</p>
+{% if not m.progress %}<form method="post" action="/mailboxes/{{ m.id }}/read"><button class="quiet">Read now</button></form>{% endif %}
+<div class="scroll"><table>
+<tbody>
+<tr><td>Reports stored</td><td class="num">{{ stats.status.get("report", 0) }}</td></tr>
+<tr><td>Reports already known</td><td class="num">{{ stats.status.get("duplicate", 0) }}</td></tr>
+<tr><td>Reports for domains nobody has added</td><td class="num">{{ stats.status.get("unclaimed", 0) }}</td></tr>
+<tr><td>Other mail, not opened or without a report</td><td class="num">{{ stats.status.get("ignored", 0) }}</td></tr>
+<tr><td>Unreadable</td><td class="num">{{ stats.status.get("error", 0) }}</td></tr>
+</tbody></table></div>
+{% if stats.errors %}
+<h3>Why files were unreadable</h3>
+<ul>{% for e in stats.errors %}<li>{{ e.n }} x {{ e.detail }} (last {{ e.last|day }})</li>{% endfor %}</ul>
+{% endif %}
+{% endif %}
+
+<h2>Remove</h2>
+<form class="inline" method="post" action="/mailboxes/{{ m.id }}/delete">
+<label class="check"><input type="checkbox" name="confirm" value="yes" required> Remove this connection. Stored reports stay.</label><button class="danger">Remove</button>
+</form>
+{% endblock %}
