@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}Settings - AEGIS{% endblock %}
+{% block main %}
+<h1>Settings</h1>
+{% if error %}<p class="error" role="alert">{{ error }}{% if detail %}<br><small>{{ detail }}</small>{% endif %}</p>{% endif %}
+<form method="post" action="/settings">
+<label>DNS servers for checking your domains <span class="muted">(optional)</span>
+<input name="servers" value="{{ servers }}" placeholder="9.9.9.9 1.1.1.1" autocomplete="off" spellcheck="false">
+<small>Empty means the DNS server of the container. Enter public servers if your own DNS server shows an internal version of your domains. Finding your mail server is not affected. The servers you enter see the names of your domains.</small></label>
+<button>Save and check again</button>
+</form>
+<h2>Email alerts</h2>
+<p>{% if alerts_on %}<span class="tag good">On</span>{% else %}<span class="tag info">Off</span>{% endif %} AEGIS writes when a critical or high problem is new, gets worse or is resolved, and when a mailbox can no longer be read.</p>
+{% if alert_error %}<p class="error" role="alert"><strong>The last message could not be sent.</strong> {{ alert_error.text }}<br><small>{{ alert_error.detail }}</small></p>{% endif %}
+<form method="post" action="/settings/alerts">
+<label>Mail server <input name="server" value="{{ smtp.server }}" required placeholder="mail.example.com" autocomplete="off" spellcheck="false"></label>
+<label>Encryption <select name="security">{% for value, label in (("starttls", "STARTTLS, usually port 587 or 25"), ("tls", "TLS from the start, usually port 465"), ("none", "None, only for a relay without sign-in in your own network")) %}<option value="{{ value }}" {% if smtp.security == value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+<label>Port <select name="port">{% for p in ("587", "25", "465", "2525") %}<option {% if smtp.port == p %}selected{% endif %}>{{ p }}</option>{% endfor %}</select></label>
+<label>User name <span class="muted">(optional)</span> <input name="username" value="{{ smtp.username }}" autocomplete="off" spellcheck="false"></label>
+<label>Password <span class="muted">(optional)</span> <input name="password" type="password" autocomplete="off">{% if alerts_on %}<small>Leave empty to keep the stored password.</small>{% endif %}</label>
+<label>Sender address <input name="sender" value="{{ smtp.sender }}" required placeholder="aegis@example.com" autocomplete="off"></label>
+<label>Send alerts to <input name="recipient" value="{{ smtp.recipient }}" required placeholder="admin@example.com" autocomplete="off"></label>
+<label>Address of AEGIS for links <span class="muted">(optional)</span> <input name="url" value="{{ smtp.url }}" placeholder="http://localhost:8080" autocomplete="off"></label>
+<label>Certificate of your own authority <span class="muted">(optional)</span> <textarea name="ca" rows="4" spellcheck="false" placeholder="-----BEGIN CERTIFICATE-----">{{ smtp.ca }}</textarea></label>
+<label class="check"><input type="checkbox" name="any_name" value="yes" {% if smtp.any_name %}checked{% endif %}> Accept a certificate issued for a different server name <small>Less secure, as for mailboxes.</small></label>
+<button>Send a test message and save</button>
+</form>
+{% if alerts_on %}<form method="post" action="/settings/alerts/off"><button class="quiet">Turn alerts off</button></form>{% endif %}
+{% endblock %}

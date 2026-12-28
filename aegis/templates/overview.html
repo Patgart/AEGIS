@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+{% block title %}Overview - AEGIS{% endblock %}
+{% block main %}
+{% from "parts.html" import finding, area, outcome %}
+{% for i in system %}<p class="error" role="alert"><strong>{{ i.title }}.</strong> {{ i.text }} <a href="/mailboxes/{{ i.mailbox }}">Open the mailbox</a></p>{% endfor %}
+{% if alert_error %}<p class="error" role="alert"><strong>Alerts cannot be sent.</strong> {{ alert_error.text }} <a href="/settings">Open the settings</a></p>{% endif %}
+{% if lost and me.role != "admin" %}<p class="error" role="alert"><strong>Reports are not being read at the moment.</strong> Results about your mail are out of date. Ask your administrator.</p>{% endif %}
+{% if domains %}
+<h1>Fix first</h1>
+{% if findings %}
+<ol class="findings">{% for f in findings %}{{ finding(f, true) }}{% endfor %}</ol>
+{% if more %}<p class="muted">{{ more }} more are listed on the domain pages.</p>{% endif %}
+{% else %}<p>Nothing critical or high was found in the parts AEGIS could check.</p>{% endif %}
+{% endif %}
+<h1>Domains</h1>
+<form class="inline" method="post" action="/domains">
+<label class="grow">Domain <input name="name" placeholder="example.com" required></label><button>Add domain</button>
+</form>
+{% if domains %}
+<div class="scroll"><table>
+<thead><tr><th>Domain</th><th>Forgery<small>Can others send as us?</small></th><th>Mail<small>Is our mail set up right?</small></th><th>Names<small>Do names lead somewhere safe?</small></th><th>DNS<small>Is the zone healthy?</small></th><th class="num">Pass DMARC<small>30 days</small></th><th>Last change</th></tr></thead>
+<tbody>
+{% for d in domains %}{% set s = states.get(d.name) %}
+<tr><td><a href="/domains/{{ d.name }}">{{ d.name }}</a></td>
+{% for key in ("forgery", "mail", "names", "dns") %}<td>{{ area(s.areas.get(key) if s else none) }}</td>{% endfor %}
+<td class="num">{% if d.mails %}{{ "%.1f"|format(100 * d.passed / d.mails) }} %<br><small>of {{ "{:,}".format(d.mails) }} mails</small>{% else %}no data{% endif %}</td>
+<td>{% set c = changed.get(d.name) %}{% if c %}{{ c.at|ago }}<br><small>{{ outcome(c.outcome|loads) }}</small>{% else %}none seen{% endif %}</td></tr>
+{% endfor %}
+</tbody></table></div>
+<p class="muted">The pass rate includes forged mail, so a low rate can also mean that others misuse the domain.</p>
+{% endif %}
+
+{% if waiting %}
+<h2>Waiting for proof</h2>
+<div class="scroll"><table><thead><tr><th>Domain</th>{% if me.role == "admin" %}<th>Added by</th>{% endif %}<th>Since</th><th></th></tr></thead><tbody>
+{% for w in waiting %}<tr><td>{% if w.user_id == me.id %}<a href="/claims/{{ w.domain }}">{{ w.domain }}</a>{% else %}{{ w.domain }}{% endif %}</td>
+{% if me.role == "admin" %}<td>{{ w.person }}</td>{% endif %}<td>{{ w.created_at|ago }}</td>
+<td>{% if me.role == "admin" %}<form class="inline" method="post" action="/claims/{{ w.domain }}/decide"><input type="hidden" name="person" value="{{ w.user_id }}"><button class="small" name="decision" value="approve" aria-label="Approve {{ w.domain }}">Approve</button><button class="small" name="decision" value="refuse" aria-label="Refuse {{ w.domain }}">Refuse</button></form>{% else %}<a href="/claims/{{ w.domain }}">Prove control</a>{% endif %}</td></tr>{% endfor %}
+</tbody></table></div>
+{% if me.role == "admin" %}<p class="muted">Approving gives this person the reports of the domain without a DNS record.</p>{% endif %}
+{% endif %}
+
+{% if unclaimed %}
+<h2>Reports for domains nobody has added</h2>
+<p>AEGIS keeps only the name and the dates. Add the domain to read these reports.</p>
+<div class="scroll"><table>
+<thead><tr><th>Domain</th><th class="num">Report mails</th><th>First</th><th>Last</th><th></th></tr></thead>
+<tbody>
+{% for u in unclaimed %}
+<tr><td>{{ u.domain }}</td><td class="num">{{ u.n }}</td><td>{{ u.first|day }}</td><td>{{ u.last|day }}</td>
+<td><form method="post" action="/domains"><input type="hidden" name="name" value="{{ u.domain }}"><button class="small" aria-label="Add {{ u.domain }}">Add</button></form></td></tr>
+{% endfor %}
+</tbody></table></div>
+{% endif %}
+
+{% if me.role == "admin" %}
+<div class="head"><h1>Mailboxes</h1><a class="button" href="/mailboxes/new">Add mailbox</a></div>
+{% if mailboxes %}
+<div class="scroll"><table>
+<thead><tr><th>Mailbox</th><th>Kind</th><th>State</th><th>Last read</th></tr></thead>
+<tbody>
+{% for m in mailboxes %}
+<tr><td><a href="/mailboxes/{{ m.id }}">{{ m.name }}</a></td><td>{{ kinds[m.kind] }}</td>
+<td>{% if m.progress %}<span class="tag info">Reading</span> {{ m.progress }}
+{% elif not m.test_result %}<span class="tag warn">Not tested</span>
+{% elif not m.enabled %}<span class="tag bad">Test failed</span>
+{% elif m.last_error %}<span class="tag bad">Cannot be read</span> {{ (m.last_error|loads).text }}
+{% elif m.last_ok %}<span class="tag good">OK</span>
+{% else %}<span class="tag info">Waiting</span>{% endif %}</td>
+<td>{{ m.last_ok|ago }}</td></tr>
+{% endfor %}
+</tbody></table></div>
+{% else %}<p>Connect the mailbox that receives your DMARC reports. AEGIS only reads it.</p>{% endif %}
+{% endif %}
+{% endblock %}

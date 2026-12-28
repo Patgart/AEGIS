@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+{% if refresh %}<meta http-equiv="refresh" content="5">{% endif %}
+<title>{% block title %}AEGIS{% endblock %}</title>
+<link rel="stylesheet" href="/static/style.css">
+<link rel="icon" href="/static/icon.svg">
+</head>
+<body>
+<header>
+  <a class="brand" href="/">AEGIS</a>
+  {% if me %}
+  <nav>{% if me.role == "admin" %}<a href="/users">Users</a><a href="/settings">Settings</a>{% endif %}<a href="/account">Account</a><form method="post" action="/logout"><button class="link">Sign out</button></form></nav>
+  {% endif %}
+</header>
+<main>{% block main %}{% endblock %}</main>
+<footer>AEGIS {{ version }}, test version</footer>
+</body>
+</html>

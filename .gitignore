@@ -1,0 +1,10 @@
+__pycache__/
+*.egg-info/
+.pytest_cache/
+build/
+.venv/
+/data/
+/secrets/
+# your own settings, made from one of the examples
+/compose.yaml
+/certs/

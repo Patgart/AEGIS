@@ -1,0 +1,5 @@
+*
+!aegis
+!pyproject.toml
+!requirements.txt
+**/__pycache__

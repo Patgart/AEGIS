@@ -1,0 +1,492 @@
+"""Looks at one domain and says what is wrong. No storage here: facts in, findings out."""
+
+import base64
+import json
+import re
+from dataclasses import dataclass, field
+
+from cryptography.exceptions import UnsupportedAlgorithm
+from cryptography.hazmat.primitives.asymmetric.rsa import RSAPublicKey
+from cryptography.hazmat.primitives.serialization import load_der_public_key
+
+from . import dnssec, spf
+from .dnsclient import ALL_SUFFIXES, is_name, registrable, within
+from .web_fetch import FetchError, fetch
+
+AREAS = ("forgery", "mail", "names", "dns")
+SEVERITIES = ("critical", "high", "medium")
+MIN_MAILS = 20  # fewer mails than this from one sender never raise an alarm
+MAX_NAMES = 200
+MAX_SELECTORS = 50
+COMMON_NAMES = ("www", "mail", "autodiscover", "mta-sts")
+# Names here can usually be registered by anyone once the previous owner gives them up.
+SHARED = ("cloudapp.net", "cloudapp.azure.com", "trafficmanager.net", "azureedge.net", "azure-api.net",
+          "azurecontainer.io", "blob.core.windows.net", "elasticbeanstalk.com")
+
+
+@dataclass
+class Sender:
+    ip: str
+    mails: int
+    last: int
+    dkim_aligned: bool
+    spf_domains: tuple  # aligned domains for which SPF passed
+
+
+@dataclass
+class Selector:
+    name: str  # selector._domainkey.domain
+    mails: int
+    last: int
+
+
+@dataclass
+class Reports:
+    """What the stored reports say about the last 30 days."""
+
+    senders: list = field(default_factory=list)
+    selectors: list = field(default_factory=list)
+    names: list = field(default_factory=list)  # names seen in mail that passed DMARC
+    latest: int = 0
+    days: int = 0  # number of days with reports in the 30 days before the latest one
+    mailbox_ok: bool = False
+    address: str = ""  # a connected mailbox, for the proposed record
+    addresses: tuple = ()  # all connected mailboxes
+    complete: bool = False  # every mailbox was read completely since this domain was added
+    stale: str = ""  # why the results about mail are out of date
+
+
+@dataclass
+class Result:
+    findings: list = field(default_factory=list)
+    unknown: dict = field(default_factory=dict)  # area -> reasons
+    records: list = field(default_factory=list)  # (kind, name, Answer or list) to compare with the last pass
+    labels: dict = field(default_factory=dict)  # area -> short text when nothing is wrong
+    facts: dict = field(default_factory=dict)
+    internal: bool = False
+
+    def add(self, key, area, severity, title, text, fix, record=""):
+        self.findings.append({"key": key, "area": area, "severity": severity, "title": title, "text": text,
+                              "fix": fix, "record": record})
+
+    def doubt(self, area, reason):
+        self.unknown.setdefault(area, [])
+        if reason not in self.unknown[area]:
+            self.unknown[area].append(reason)
+
+
+def tags(record: str) -> dict:
+    pairs = (p.partition("=") for p in record.split(";") if "=" in p)
+    return {k.strip().lower(): v.strip() for k, _, v in pairs}
+
+
+def key_bits(record: str) -> int:
+    """Length of an RSA key, 0 for other or unreadable keys."""
+    try:
+        key = load_der_public_key(base64.b64decode("".join(tags(record).get("p", "").split())))
+    except (ValueError, UnsupportedAlgorithm):
+        return 0
+    return key.key_size if isinstance(key, RSAPublicKey) else 0
+
+
+def dmarc_records(dns, name):
+    answer = dns.get(f"_dmarc.{name}", "TXT")
+    return answer, [v for v in answer.values if re.match(r"v\s*=\s*DMARC1\s*(;|$)", v)]
+
+
+def examine(dns, domain: str, reports: Reports, extra_names=(), rdap=lambda _: "unknown", get=fetch, now=0) -> Result:
+    r = Result()
+    ns = dns.get(domain, "NS")
+    if ns.status == "nxdomain":
+        r.add("no-domain", "dns", "critical", "This domain does not exist in public DNS",
+              "The DNS server answers that the name does not exist.",
+              "Check the spelling and whether the registration has expired.")
+        for area in ("forgery", "mail", "names"):
+            r.doubt(area, "The domain does not exist.")
+        return r
+    if ns.status == "ok" and all(_is_internal(dns, host) for host in ns.values):
+        r.internal = True
+        for area in AREAS:
+            r.doubt(area, "The DNS server in use shows an internal version of this domain.")
+        return r
+    _dmarc(r, dns, domain, reports)
+    _mail(r, dns, domain, reports, get)
+    _senders(r, dns, domain, reports, now)
+    _names(r, dns, domain, reports, extra_names, rdap)
+    _zone(r, dns, domain, ns, rdap, now)
+    return r
+
+
+def _is_internal(dns, host):
+    """A name server that the internet cannot reach, as in a company's internal copy of its zone."""
+    if registrable(host) is None:
+        return True
+    addresses, certain = dns.addresses(host)
+    return bool(addresses) and certain and not dns.global_addresses(host)
+
+
+# --- can others send mail as us? ---------------------------------------------------------------
+
+def _dmarc(r, dns, domain, reports):
+    answer, found = dmarc_records(dns, domain)
+    r.records.append(("DMARC", f"_dmarc.{domain}", found if answer.known else answer))
+    address = reports.address or f"dmarc@{domain}"
+    proposal = f'_dmarc.{domain}. TXT "v=DMARC1; p=none; rua=mailto:{address}"'
+    if not answer.known:
+        return r.doubt("forgery", f"The DMARC record could not be read ({answer.error}).")
+    if len(found) > 1:
+        return r.add("dmarc-multiple", "forgery", "high", f"There are {len(found)} DMARC records",
+                     "Receivers ignore all of them when there is more than one.", "Keep one record and delete the others.")
+    source, record = domain, found[0] if found else ""
+    if not record:
+        source, record, certain = _inherited(dns, domain)
+        if not certain:
+            return r.doubt("forgery", "A DMARC record above this domain could not be read.")
+    if not record:
+        lookalike = [v for v in answer.values if "dmarc" in v.lower()]
+        text = "Nothing asks receivers to stop forged mail, and no reports are sent."
+        if lookalike:
+            text = f"There is a record, but it does not begin with v=DMARC1: {lookalike[0][:200]}"
+        return r.add("dmarc-missing", "forgery", "high", "There is no valid DMARC record", text,
+                     "Publish this record. It changes no delivery and only requests reports.", proposal)
+    t = tags(record)
+    inherited = source != domain
+    policy = (t.get("sp") or t.get("p") if inherited else t.get("p", "")) or ""
+    policy = policy.lower()
+    r.facts["dmarc"] = {"record": record, "from": source, "policy": policy}
+    if policy not in ("none", "quarantine", "reject"):
+        if not t.get("rua"):
+            return r.add("dmarc-invalid", "forgery", "high", "The DMARC record has no valid policy",
+                         f"Receivers ignore this record: {record[:300]}", "Set p to none, quarantine or reject.")
+        policy = "none"
+    if policy == "none":
+        r.add("dmarc-none", "forgery", "medium", "Forged mail is only reported, not stopped",
+              f"The policy {'inherited from ' + source if inherited else 'of this domain'} is none.",
+              "Keep it until every sender of yours passes DMARC. Then move to quarantine.")
+    elif t.get("t", "").lower() == "y":
+        r.add("dmarc-testing", "forgery", "medium", "The DMARC policy is in test mode",
+              f"The record says {policy}, but t=y asks receivers not to apply it fully.",
+              "Remove t=y once the reports show no problem.")
+    sub = (t.get("sp") or "").lower()
+    if not inherited and policy in ("quarantine", "reject") and sub == "none":
+        r.add("dmarc-subdomains", "forgery", "medium", "Subdomains are not protected",
+              f"The domain has p={policy}, but sp=none leaves every subdomain open to forgery.",
+              "Remove sp=none once the subdomains that send mail pass DMARC.")
+    r.labels["forgery"] = {"reject": "Rejected", "quarantine": "Quarantined"}.get(policy, "")
+    _report_addresses(r, dns, source, t.get("rua", ""), reports)
+
+
+def _inherited(dns, domain):
+    """The record of the organisational domain: (where, record, certain)."""
+    top, name = registrable(domain), domain
+    found = ("", "")
+    while top and name != top and "." in name:
+        name = name.partition(".")[2]
+        answer, records = dmarc_records(dns, name)
+        if not answer.known:
+            return "", "", False
+        if len(records) == 1:
+            found = (name, records[0])
+            if tags(records[0]).get("psd", "").lower() == "n":
+                break
+    return *found, True
+
+
+def _report_addresses(r, dns, domain, rua, reports):
+    targets = re.findall(r"mailto:([^,!\s]+)", rua, re.I)
+    ours = reports.address
+    host = ours.rpartition("@")[2]
+    permission = f'\n{domain}._report._dmarc.{host}. TXT "v=DMARC1"' if ours and registrable(host) != registrable(domain) else ""
+    if targets and ours and reports.complete and not reports.latest and not {t.lower() for t in targets} & {a.lower() for a in reports.addresses}:
+        longer = re.sub(r"(rua\s*=\s*[^;]*[^;\s])", lambda m: f"{m[1]},mailto:{ours}", r.facts["dmarc"]["record"], count=1, flags=re.I)
+        r.add("rua-elsewhere", "forgery", "medium", "AEGIS receives no reports for this domain",
+              f"The DMARC record sends them to {', '.join(targets[:3])}, but AEGIS reads {ours}.",
+              "Add the mailbox that AEGIS reads, or connect the mailbox that receives the reports."
+              + (" The second record gives the permission to send reports to another domain." if permission else ""),
+              f'_dmarc.{domain}. TXT "{longer}"{permission}')
+    if not targets:
+        return r.add("rua-missing", "forgery", "medium", "Nobody receives DMARC reports",
+                     "The DMARC record names no address for reports (rua).",
+                     "Add the address of a mailbox that AEGIS reads.",
+                     f"rua=mailto:{reports.address or 'dmarc@' + domain}{permission}")
+    for host in sorted({t.rpartition("@")[2].lower().rstrip(".") for t in targets}):
+        if not is_name(host) or registrable(host) == registrable(domain):
+            continue
+        name = f"{domain}._report._dmarc.{host}"
+        answer = dns.get(name, "TXT")
+        if answer.known and not any(re.match(r"v\s*=\s*DMARC1", v) for v in answer.values):
+            r.add(f"rua-permission:{host}", "forgery", "medium", f"{host} has not agreed to receive the reports",
+                  "Receivers send no reports to another domain without its permission.",
+                  f"The owner of {host} must publish this record.", f'{name}. TXT "v=DMARC1"')
+
+
+# --- does our own mail pass? -------------------------------------------------------------------
+
+def _mail(r, dns, domain, reports, get):
+    mx = dns.get(domain, "MX")
+    r.records.append(("MX", domain, mx))
+    if not mx.known:
+        r.doubt("mail", f"The mail servers could not be read ({mx.error}).")
+    hosts = [v.split()[1] for v in mx.values if v.split()[1] != "."]
+    for host in hosts:
+        addresses, certain = dns.addresses(host)
+        if not certain:
+            r.doubt("mail", f"The mail server {host} could not be checked.")
+        elif not addresses and dns.get(host, "A").status != "nxdomain":
+            r.add(f"mx-dead:{host}", "mail", "high", f"The mail server {host} has no address",
+                  "The MX record names a server that cannot be reached. Mail may be delayed or lost.",
+                  "Correct or remove this MX record.")
+    _spf(r, dns, domain)
+    for kind, name, start in (("MTA-STS", f"_mta-sts.{domain}", "v=STSv1"), ("TLS-RPT", f"_smtp._tls.{domain}", "v=TLSRPTv1")):
+        answer = dns.get(name, "TXT")
+        found = [v for v in answer.values if v.startswith(start)]
+        r.records.append((kind, name, found if answer.known else answer))
+        if kind == "MTA-STS" and found and hosts:
+            _mta_sts(r, dns, domain, hosts, get)
+
+
+def _spf(r, dns, domain):
+    text, problem = spf.lookup(dns, domain)
+    answer = dns.get(domain, "TXT")
+    found = [v for v in answer.values if v.lower().startswith("v=spf1")]
+    r.records.append(("SPF", domain, found if answer.known else answer))
+    if problem == "unknown":
+        return r.doubt("mail", f"The SPF record could not be read ({answer.error}).")
+    if problem == "multiple":
+        return r.add("spf-multiple", "mail", "high", f"There are {len(found)} SPF records",
+                     "SPF fails for all mail when there is more than one.", "Merge them into one record.")
+    if problem:
+        if registrable(domain) == domain:
+            r.add("spf-missing", "mail", "medium", "There is no SPF record",
+                  "Receivers cannot tell which servers may send for this domain.",
+                  "If this domain never sends mail, publish this record. Otherwise list your senders in it.",
+                  f'{domain}. TXT "v=spf1 -all"')
+        return None
+    tree = spf.tree(dns, domain, text)
+    r.facts["spf"] = {"lookups": tree.lookups}
+    if tree.unknown:
+        r.doubt("mail", "A part of the SPF record could not be read.")
+    if tree.bad:
+        where, word = tree.bad[0]
+        r.add("spf-syntax", "mail", "high", "The SPF record contains an error",
+              f"{where} contains '{word[:100]}'. SPF fails for all mail.", "Correct this entry.")
+    if tree.lookups > spf.MAX_LOOKUPS:
+        r.add("spf-lookups", "mail", "high", f"SPF needs {tree.lookups} DNS lookups, but only 10 are allowed",
+              "Many receivers stop at the tenth lookup and treat SPF as failed.",
+              "Remove entries for services you no longer use, or move a service to a subdomain.")
+    for name, trouble in tree.names:
+        if trouble in ("none", "multiple"):
+            r.add(f"spf-include:{name}", "mail", "high", f"SPF refers to {name}, which has no valid SPF record",
+                  "SPF fails for mail that is checked against this entry.", "Correct or remove this entry.")
+    last = spf.parse(text).terms[-1:]
+    if last and last[0][1] == "all" and last[0][0] in ("", "+"):
+        r.add("spf-all", "forgery", "high", "SPF allows every server in the world to send as you",
+              "The record ends with +all.", "Replace it with ~all.")
+    return None
+
+
+def _mta_sts(r, dns, domain, hosts, get):
+    try:
+        status, body = get(dns, f"https://mta-sts.{domain}/.well-known/mta-sts.txt", 65536)
+    except FetchError as e:
+        status, body = 0, str(e).encode()
+    if status != 200:
+        return r.add("mta-sts-policy", "mail", "medium", "The MTA-STS policy cannot be read",
+                     f"DNS announces a policy, but https://mta-sts.{domain} does not deliver it "
+                     f"({f'HTTP {status}' if status else body.decode()[:150]}).",
+                     "Publish the policy file or remove the _mta-sts record.")
+    fields = [line.partition(":") for line in body.decode("utf-8", "replace").splitlines()]
+    fields = [(k.strip().lower(), v.strip().lower()) for k, _, v in fields]
+    mode, patterns = dict(fields).get("mode", ""), [v for k, v in fields if k == "mx"]
+    r.facts["mta-sts"] = mode
+    missed = [h for h in hosts if not any(
+        h == p or p.startswith("*.") and h.partition(".")[2] == p[2:] for p in patterns)]
+    if missed and mode in ("enforce", "testing"):
+        r.add("mta-sts-mx", "mail", "high" if mode == "enforce" else "medium",
+              "The MTA-STS policy does not name all mail servers",
+              f"Missing: {', '.join(missed[:5])}." + (" Senders that follow the policy refuse to deliver to them."
+                                                       if mode == "enforce" else " The policy is in test mode."),
+              "Add these servers to the policy file, then change the id in the _mta-sts record.")
+    return None
+
+
+# --- today's DNS against the mail that was really sent -----------------------------------------
+
+def _senders(r, dns, domain, reports, now):
+    r.facts["reports"] = {"days": reports.days, "senders": len(reports.senders)}
+    if reports.stale:
+        r.doubt("mail", reports.stale)
+    missed, unsure = [], 0
+    for s in sorted(reports.senders, key=lambda s: -s.mails)[:300]:
+        if s.mails < MIN_MAILS or not s.spf_domains:
+            continue
+        results = {spf.check(dns, s.ip, d) for d in s.spf_domains}
+        if results <= {"unknown"}:
+            unsure += 1
+        elif "pass" not in results and "unknown" not in results:
+            missed.append(s)
+    if unsure:
+        r.doubt("mail", f"SPF could not be compared for {unsure} senders.")
+    if missed:
+        alone = [s for s in missed if not s.dkim_aligned]
+        listed = ", ".join(f"{s.ip} ({s.mails:,} mails)" for s in missed[:5])
+        more = f" and {len(missed) - 5} more" if len(missed) > 5 else ""
+        r.add("spf-misses-sender", "mail", "critical" if alone else "high",
+              "Today's SPF no longer covers " + ("a sender" if len(missed) == 1 else f"{len(missed)} senders") +
+              " that passed in the last 30 days",
+              f"{listed}{more}. " + ("Some of this mail has no DKIM signature of your domain and now fails DMARC."
+                                     if alone else "The mail still passes DMARC through DKIM."),
+              "If this sender is yours, add it to SPF again. If you removed it on purpose, no action is needed.")
+    r.facts["dkim"] = {}
+    for s in reports.selectors[:MAX_SELECTORS]:
+        answer = dns.get(s.name, "TXT")
+        keys = [v for v in answer.values if "p=" in v.replace(" ", "")]
+        r.records.append(("DKIM", s.name, keys if answer.known else answer))
+        if not answer.known:
+            r.doubt("mail", f"The DKIM key {s.name} could not be read.")
+        elif not any(tags(k).get("p") for k in keys) and s.mails >= MIN_MAILS and s.last >= reports.latest - 3 * 86400:
+            r.add(f"dkim-missing:{s.name}", "mail", "critical", "A DKIM key in use is missing from DNS",
+                  f"Until the latest reports, mail was signed with the key {s.name} ({s.mails:,} mails in 30 days). "
+                  "The key is no longer there, so these signatures fail.",
+                  "Publish the key again, or check that the sender now signs with another key.")
+        elif any(tags(k).get("p") for k in keys):
+            bits = r.facts["dkim"][s.name] = max(key_bits(k) for k in keys)
+            if 0 < bits < 1024:
+                r.add(f"dkim-weak:{s.name}", "mail", "high", "A DKIM key is too short",
+                      f"The key {s.name} has {bits} bits. At least 1024 are required, 2048 are recommended.",
+                      "Create a new key with 2048 bits in the system that signs this mail and publish it.")
+    if reports.latest and reports.mailbox_ok and reports.days >= 15 and now - reports.latest > 5 * 86400:
+        r.add("reports-stopped", "mail", "medium", "DMARC reports have stopped",
+              f"The latest report ended {(now - reports.latest) // 86400} days ago. Before, reports came almost daily.",
+              "Check the rua address in the DMARC record and whether the mailbox still receives mail.")
+
+
+# --- do all known names lead somewhere safe? ---------------------------------------------------
+
+def dead_end(dns, target, rdap):
+    """What it means that this name does not exist: (severity, explanation) or None if unclear."""
+    base = registrable(target)
+    if base is None:
+        return "medium", f"{target} does not exist."
+    own = ALL_SUFFIXES.privatesuffix(target)
+    if any(within(target, s) and target != s for s in SHARED) or (own and own != base):
+        return "high", (f"{target} no longer exists. At this provider another customer can usually claim a name "
+                        "that was given up, and then controls yours.")
+    answer = dns.get(base, "NS")
+    if not answer.known:
+        return None
+    if answer.status != "nxdomain":
+        return "medium", f"{target} does not exist, but its domain {base} is registered."
+    registered = rdap(base)
+    if registered == "no":
+        return "critical", f"{base} is not registered. Anyone can register it and then controls this name."
+    if registered == "yes":
+        return "high", f"{base} is registered but switched off. It may become available to anyone soon."
+    return "high", f"{base} does not exist in DNS and is probably not registered. The registry gave no confirmation."
+
+
+def _names(r, dns, domain, reports, extra_names, rdap):
+    names = [domain, *extra_names, *(f"{n}.{domain}" for n in COMMON_NAMES), *reports.names]
+    names = [n for n in dict.fromkeys(names) if within(n, domain) and is_name(n)][:MAX_NAMES]
+    unclear = 0
+    r.facts["names"] = []
+    for name in names:
+        alias, answer = dns.get(name, "CNAME"), dns.get(name, "A")
+        if alias.values or not alias.known:
+            r.records.append(("CNAME", name, alias))
+        if not answer.known:
+            unclear += 1
+            continue
+        exists = answer.status != "nxdomain" or answer.target != name
+        own = bool(answer.values or dns.get(name, "AAAA").values)
+        r.facts["names"].append({"name": name, "exists": exists, "to": answer.target if answer.target != name else "", "address": own})
+        if answer.status == "nxdomain" and answer.target != name:
+            _dead(r, dns, rdap, f"alias:{name}", "names", name, answer.target, "Delete this alias if it is no longer needed.")
+    if unclear:
+        r.doubt("names", f"{unclear} of {len(names)} names could not be checked.")
+    r.labels["names"] = f"{sum(n['exists'] for n in r.facts['names'])} checked"
+    text, _ = spf.lookup(dns, domain)
+    targets = [("SPF", n) for n, p in (spf.tree(dns, domain, text).names if text else []) if p == "nxdomain"]
+    targets += [("MX", h) for v in dns.get(domain, "MX").values if (h := v.split()[1]) != "."
+                and dns.get(h, "A").status == "nxdomain"]
+    for kind, target in dict.fromkeys(targets):
+        extra = {"SPF": " Mail sent through it would pass SPF and DMARC as yours.",
+                 "MX": " Whoever controls it can receive your mail."}[kind]
+        _dead(r, dns, rdap, f"{kind.lower()}:{target}", "mail" if kind == "MX" else "names", f"The {kind} record", target,
+              f"Remove {target} from the {kind} record.", extra)
+
+
+def _dead(r, dns, rdap, key, area, subject, target, fix, extra=""):
+    verdict = dead_end(dns, target, rdap)
+    if verdict is None:
+        return r.doubt(area, f"{target} could not be checked.")
+    severity, text = verdict
+    title = {"critical": f"{subject} leads to a domain nobody owns",
+             "high": f"{subject} leads to a name others may be able to take over",
+             "medium": f"{subject} leads nowhere"}[severity]
+    return r.add(f"dead:{key}", area, severity, title, text + (extra if severity != "medium" else ""), fix)
+
+
+# --- is the zone healthy? ----------------------------------------------------------------------
+
+def _zone(r, dns, domain, ns, rdap, now):
+    if not ns.known:
+        r.doubt("dns", f"The name servers could not be read ({ns.error}).")
+    r.records.append(("NS", domain, ns))
+    if ns.status == "ok":
+        for host in ns.values:
+            if dns.get(host, "A").status == "nxdomain":
+                _dead(r, dns, rdap, f"ns:{host}", "dns", f"The name server {host}", host,
+                      f"Remove {host} from the name servers at your registrar and in the zone.",
+                      " Whoever controls it can answer for your whole domain.")
+        if len(ns.values) == 1:
+            r.add("ns-single", "dns", "medium", "The domain has only one name server",
+                  "If it fails, mail and web of this domain fail too.", "Add a second name server.")
+        ds = dns.get(domain, "DS")
+        r.records.append(("DS", domain, ds))
+        state = dnssec.check(dns, domain, now or None)
+        r.facts["dnssec"] = state
+        if state["state"] == "broken":
+            r.add("dnssec-broken", "dns", "critical", "DNSSEC is broken",
+                  state["text"] + " Many receivers and visitors cannot find this domain.",
+                  "Ask your DNS provider to repair the signatures, or remove the DS record at the registrar.")
+        elif state["state"] == "expiring":
+            r.add("dnssec-expiring", "dns", "critical", "The DNSSEC signature is about to expire", state["text"],
+                  "Check why your DNS server or provider no longer renews the signatures.")
+        elif state["state"] == "unknown":
+            r.doubt("dns", "DNSSEC: " + state["text"])
+        r.labels["dns"] = {"ok": "Signed", "unsigned": "Not signed"}.get(state["state"], "")
+    else:
+        r.labels["dns"] = "In the zone above"
+    name = domain
+    while name:  # CAA applies from the nearest name upwards
+        caa = dns.get(name, "CAA")
+        if caa.values or not caa.known or name == registrable(domain):
+            r.records.append(("CAA", name, caa))
+            break
+        name = name.partition(".")[2]
+
+
+def as_values(answer) -> tuple[list | None, str]:
+    """(values, error) for storage. None means that the lookup failed."""
+    if isinstance(answer, list):
+        return sorted(answer), ""
+    return (answer.values, "") if answer.known else (None, answer.error)
+
+
+def spf_passes(spf_json, domain):
+    """Domains in one report row for which SPF passed and which belong to the same organisation."""
+    own = registrable(domain)
+    return tuple(sorted({e["domain"].lower().rstrip(".") for e in json.loads(spf_json or "[]")
+                         if e.get("result") == "pass" and e.get("domain") and is_name(e["domain"].lower().rstrip("."))
+                         and registrable(e["domain"].lower()) == own}))
+
+
+def dkim_passes(dkim_json, domain):
+    own = registrable(domain)
+    for e in json.loads(dkim_json or "[]"):
+        # The report parser writes "none" where a report does not name the key.
+        if e.get("result") == "pass" and e.get("domain") and e.get("selector") not in (None, "", "none"):
+            name = f"{e['selector']}._domainkey.{e['domain']}".lower().rstrip(".")
+            if is_name(name) and registrable(e["domain"].lower()) == own:
+                yield name

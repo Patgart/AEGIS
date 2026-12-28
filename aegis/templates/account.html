@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}Account - AEGIS{% endblock %}
+{% block main %}
+<h1>{{ me.name }}</h1>
+{% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+{% if done %}<p role="status"><span class="tag good">Done</span> {{ done }}</p>{% endif %}
+<h2>Email alerts</h2>
+{% if not me.email %}<p>This account has no email address. An administrator sets the address for alerts under Settings.</p>
+{% else %}<p>{% if me.alerts %}<span class="tag good">On</span>{% else %}<span class="tag info">Off</span>{% endif %} for {{ me.email }}, about {{ "all domains" if me.role == "admin" else "your domains" }}.{% if not smtp_on %} AEGIS cannot send yet, because no mail server is set.{% endif %}</p>
+<form method="post" action="/account/alerts"><button class="quiet" name="on" value="{{ "" if me.alerts else "yes" }}">{{ "Turn off" if me.alerts else "Turn on" }}</button></form>{% endif %}
+<h2>One-time codes</h2>
+{% if me.totp %}<p><span class="tag good">On</span> Signing in needs a code from your authenticator app. {{ me.recovery|loads|length }} recovery codes are left.</p>
+<form method="post" action="/account/code/off"><label>Current password <input name="password" type="password" required autocomplete="current-password"></label><button class="danger">Turn off</button></form>
+{% else %}<p><span class="tag {{ "warn" if me.role == "admin" else "info" }}">Off</span> With a code from an app on your phone, a stolen password alone is not enough to sign in.{% if me.role == "admin" %} This is advisable for administrators, because they can change mailbox connections.{% endif %}</p>
+<form method="post" action="/account/code"><label>Current password <input name="password" type="password" required autocomplete="current-password"></label><button class="quiet">Turn on</button></form>{% endif %}
+<h2>Password</h2>
+<form method="post" action="/account/password">
+<label>Current password <input name="old" type="password" required autocomplete="current-password"></label>
+<label>New password <input name="new" type="password" required minlength="12" autocomplete="new-password"><small>At least 12 characters. Other sessions are signed out.</small></label>
+<button>Change password</button>
+</form>
+{% endblock %}

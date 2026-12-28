@@ -1,0 +1,194 @@
+"""SQLite storage and encryption of stored credentials."""
+
+import json
+import logging
+import os
+import secrets
+import shutil
+import sqlite3
+import time
+from contextlib import contextmanager
+from pathlib import Path
+
+from cryptography.fernet import Fernet
+
+from . import __version__
+
+log = logging.getLogger("aegis.store")
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS users (
+  id INTEGER PRIMARY KEY, name TEXT UNIQUE NOT NULL, password_hash TEXT NOT NULL,
+  session_epoch INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS mailboxes (
+  id INTEGER PRIMARY KEY, name TEXT NOT NULL, kind TEXT NOT NULL,
+  config TEXT NOT NULL, secret BLOB NOT NULL,
+  enabled INTEGER NOT NULL DEFAULT 0,       -- set only by a passed test
+  test_result TEXT, tested_at INTEGER,
+  last_ok INTEGER, last_try INTEGER, last_error TEXT,
+  full_scan_at INTEGER,                     -- last complete pass over the whole window
+  scan_request INTEGER NOT NULL DEFAULT 0,  -- raised to ask for another complete pass
+  progress TEXT);
+CREATE TABLE IF NOT EXISTS messages (
+  mailbox_id INTEGER NOT NULL REFERENCES mailboxes(id) ON DELETE CASCADE,
+  key TEXT NOT NULL,                        -- SHA-256 of the server's message ID
+  status TEXT NOT NULL,                     -- report, duplicate, unclaimed, ignored, error
+  domain TEXT, detail TEXT, received INTEGER, auth TEXT,
+  PRIMARY KEY (mailbox_id, key));
+CREATE INDEX IF NOT EXISTS messages_status ON messages(status, domain);
+CREATE TABLE IF NOT EXISTS domains (
+  name TEXT PRIMARY KEY, added_at INTEGER NOT NULL,
+  dns TEXT, dns_checked_at INTEGER);         -- both unused since 0.2.0
+CREATE TABLE IF NOT EXISTS reports (
+  id INTEGER PRIMARY KEY, domain TEXT NOT NULL, policy_domain TEXT NOT NULL,
+  org TEXT NOT NULL, report_id TEXT NOT NULL, begin INTEGER NOT NULL, end INTEGER NOT NULL,
+  policy TEXT NOT NULL,
+  mailbox_id INTEGER REFERENCES mailboxes(id) ON DELETE SET NULL,
+  UNIQUE (policy_domain, org, report_id, begin));
+CREATE INDEX IF NOT EXISTS reports_domain ON reports(domain, end);
+CREATE TABLE IF NOT EXISTS records (
+  report INTEGER NOT NULL REFERENCES reports(id) ON DELETE CASCADE,
+  ip TEXT NOT NULL, count INTEGER NOT NULL, disposition TEXT,
+  dkim_aligned INTEGER NOT NULL, spf_aligned INTEGER NOT NULL,
+  header_from TEXT, dkim TEXT, spf TEXT);
+CREATE INDEX IF NOT EXISTS records_report ON records(report);
+CREATE TABLE IF NOT EXISTS domain_state (
+  domain TEXT PRIMARY KEY, due INTEGER NOT NULL DEFAULT 0, checked_at INTEGER, result TEXT);
+CREATE TABLE IF NOT EXISTS extra_names (domain TEXT NOT NULL, name TEXT NOT NULL, PRIMARY KEY (domain, name));
+CREATE TABLE IF NOT EXISTS dns_records (
+  domain TEXT NOT NULL, kind TEXT NOT NULL, name TEXT NOT NULL,
+  value TEXT, since INTEGER, checked_at INTEGER, error TEXT,
+  pending TEXT, pending_at INTEGER,         -- a new value that was seen only once so far
+  PRIMARY KEY (domain, kind, name));
+CREATE TABLE IF NOT EXISTS dns_changes (
+  id INTEGER PRIMARY KEY, domain TEXT NOT NULL, kind TEXT NOT NULL, name TEXT NOT NULL,
+  old TEXT NOT NULL, new TEXT NOT NULL, at INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS dns_changes_domain ON dns_changes(domain, at);
+CREATE TABLE IF NOT EXISTS findings (
+  domain TEXT NOT NULL, key TEXT NOT NULL, area TEXT NOT NULL, severity TEXT NOT NULL,
+  title TEXT NOT NULL, text TEXT NOT NULL, fix TEXT NOT NULL, record TEXT NOT NULL,
+  since INTEGER NOT NULL, PRIMARY KEY (domain, key));
+CREATE TABLE IF NOT EXISTS alerts_sent (
+  recipient TEXT NOT NULL, domain TEXT NOT NULL, key TEXT NOT NULL, level INTEGER NOT NULL,
+  title TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (recipient, domain, key));
+CREATE TABLE IF NOT EXISTS hosts (
+  ip TEXT PRIMARY KEY, name TEXT NOT NULL, due INTEGER NOT NULL);  -- confirmed name of a sending server, or ''
+CREATE TABLE IF NOT EXISTS decisions (
+  domain TEXT NOT NULL, sender TEXT NOT NULL, decision TEXT NOT NULL, by TEXT NOT NULL, at INTEGER NOT NULL,
+  PRIMARY KEY (domain, sender));
+CREATE TABLE IF NOT EXISTS invitations (
+  token TEXT PRIMARY KEY,                   -- SHA-256 of the token in the link
+  email TEXT NOT NULL, role TEXT NOT NULL, expires INTEGER NOT NULL,
+  user_id INTEGER REFERENCES users(id) ON DELETE CASCADE);  -- set when the link only renews a password
+CREATE TABLE IF NOT EXISTS claims (
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, domain TEXT NOT NULL,
+  code TEXT NOT NULL, created_at INTEGER NOT NULL, looked_at INTEGER,
+  proven_at INTEGER, how TEXT, preview TEXT, PRIMARY KEY (user_id, domain));
+"""
+
+# Columns added after the first version of their table: (table, column, definition)
+ADDED = (
+    ("findings", "seen", "INTEGER NOT NULL DEFAULT 0"),  # last check that really found it
+    ("dns_changes", "outcome", "TEXT"),  # result of the 14-day watch
+    ("users", "role", "TEXT NOT NULL DEFAULT 'admin'"),  # admin or user; the first account was always the administrator
+    ("users", "email", "TEXT NOT NULL DEFAULT ''"),
+    ("users", "alerts", "INTEGER NOT NULL DEFAULT 0"),
+    ("users", "totp", "BLOB"),  # encrypted secret for one-time codes, NULL when they are off
+    ("users", "totp_new", "BLOB"),  # not yet confirmed
+    ("users", "totp_used", "INTEGER NOT NULL DEFAULT 0"),  # time step of the last accepted code
+    ("users", "recovery", "TEXT"),  # hashes of the unused recovery codes
+    ("mailboxes", "trusted", "INTEGER NOT NULL DEFAULT 0"),  # an administrator accepts its reports as a basis for advice
+)
+
+
+def snapshot(source, target) -> None:
+    """A consistent copy, also while the database is in use."""
+    fd = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    os.close(fd)
+    a, b = sqlite3.connect(source, timeout=30), sqlite3.connect(target)
+    try:
+        a.backup(b)
+    finally:
+        a.close()
+        b.close()
+
+
+class Store:
+    def __init__(self, data_dir, secrets_dir):
+        self.data_dir, secrets_dir = Path(data_dir), Path(secrets_dir)
+        self.data_dir.mkdir(parents=True, exist_ok=True)
+        secrets_dir.mkdir(parents=True, exist_ok=True)
+        self.path = self.data_dir / "aegis.db"
+        self.session_key = self._key_file(secrets_dir / "session.key")
+        self._fernet = Fernet(self._key_file(secrets_dir / "credentials.key", Fernet.generate_key))
+        self._copy_before_update()
+        with self.db() as db:
+            db.execute("PRAGMA journal_mode=WAL")
+            db.executescript(SCHEMA)
+            for table, column, definition in ADDED:
+                if column not in {r["name"] for r in db.execute(f"PRAGMA table_info({table})")}:
+                    db.execute(f"ALTER TABLE {table} ADD COLUMN {column} {definition}")
+            db.execute("INSERT OR REPLACE INTO settings VALUES ('version',?)", (__version__,))
+        os.chmod(self.path, 0o600)
+
+    def _copy_before_update(self):
+        """Keep the database as it was before another version touches it. The last two copies stay."""
+        if not self.path.exists() or not self.path.stat().st_size:
+            return
+        try:
+            old = self.setting("version", "older")
+        except sqlite3.OperationalError:
+            return
+        if old == __version__:
+            return
+        folder = self.data_dir / "backups"
+        folder.mkdir(mode=0o700, exist_ok=True)
+        if shutil.disk_usage(folder).free < 1.2 * self.path.stat().st_size:
+            log.warning("There is too little free space to copy the database before the update.")
+            return
+        partial = folder / "partial"
+        snapshot(self.path, partial)
+        os.replace(partial, folder / f"before-{__version__}.db")
+        for path in sorted(folder.glob("before-*.db"), key=lambda p: p.stat().st_mtime)[:-2]:
+            path.unlink()
+
+    @staticmethod
+    def _key_file(path, make=lambda: secrets.token_urlsafe(48).encode()):
+        try:
+            fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        except FileExistsError:
+            return path.read_bytes()
+        with os.fdopen(fd, "wb") as f:
+            f.write(make())
+        return path.read_bytes()
+
+    @contextmanager
+    def db(self):
+        db = sqlite3.connect(self.path, timeout=30)
+        db.row_factory = sqlite3.Row
+        db.execute("PRAGMA foreign_keys=ON")
+        try:
+            with db:
+                yield db
+        finally:
+            db.close()
+
+    def encrypt(self, data: dict) -> bytes:
+        return self._fernet.encrypt(json.dumps(data).encode())
+
+    def decrypt(self, blob: bytes) -> dict:
+        return json.loads(self._fernet.decrypt(blob))
+
+    def setting(self, key, default=None):
+        with self.db() as db:
+            row = db.execute("SELECT value FROM settings WHERE key=?", (key,)).fetchone()
+        return row["value"] if row else default
+
+    def set_setting(self, key, value):
+        with self.db() as db:
+            db.execute("INSERT OR REPLACE INTO settings VALUES (?,?)", (key, value))
+
+
+def now() -> int:
+    return int(time.time())

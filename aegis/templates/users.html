@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}Users - AEGIS{% endblock %}
+{% block main %}
+<h1>Users</h1>
+{% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+{% if link %}<h2>{{ "New password for" if renew else "Invitation for" }} {{ link_for }}</h2>
+<p>Send this link to the person yourself. It works once, for 7 days, and is not shown again.</p>
+<pre class="wrap" tabindex="0">{{ link }}</pre>{% endif %}
+<div class="scroll"><table><thead><tr><th>Name</th><th>Email</th><th>Role</th><th class="num">Proven domains</th><th>One-time codes</th><th></th></tr></thead><tbody>
+{% for u in users %}<tr><td>{{ u.name }}</td><td>{{ u.email or "none" }}</td><td>{{ "Administrator" if u.role == "admin" else "User" }}</td><td class="num">{{ "all" if u.role == "admin" else u.domains }}</td><td>{{ "On" if u.totp else "Off" }}</td>
+<td>{% if u.id != me.id %}<form method="post" action="/users/{{ u.id }}/password"><button class="small" aria-label="New password link for {{ u.name }}">New password link</button></form>
+{% if u.totp %}<form method="post" action="/users/{{ u.id }}/code"><button class="small" aria-label="Turn off one-time codes of {{ u.name }}">Turn off codes</button></form>{% endif %}
+<form class="inline" method="post" action="/users/{{ u.id }}/delete"><label class="check"><input type="checkbox" name="confirm" value="yes" required> Remove account</label><button class="small danger" aria-label="Remove {{ u.name }}">Remove</button></form>{% endif %}</td></tr>{% endfor %}
+{% for i in invited %}<tr><td class="muted">Invited</td><td>{{ i.email }}</td><td>{{ "Administrator" if i.role == "admin" else "User" }}</td><td></td><td></td><td><form method="post" action="/users/invitations/{{ i.id }}/remove"><button class="small" aria-label="Withdraw the invitation for {{ i.email }}">Withdraw</button></form></td></tr>{% endfor %}
+</tbody></table></div>
+<h2>Invite someone</h2>
+<form method="post" action="/users/invite">
+<label>Email address <input name="email" type="email" required autocomplete="off"></label>
+<label>Role <select name="role"><option value="user">User: adds and sees own domains</option><option value="admin">Administrator: sees and changes everything</option></select></label>
+<button>Create invitation link</button>
+</form>
+{% endblock %}

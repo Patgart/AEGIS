@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "aegis"
+description = "Self-hosted DMARC and DNS security monitor"
+dynamic = ["version"]
+license = "AGPL-3.0-only"
+requires-python = ">=3.13"
+dependencies = [
+  "argon2-cffi", "cryptography", "defusedxml", "dnspython", "fastapi", "itsdangerous", "jinja2",
+  "msal", "parsedmarc", "publicsuffixlist", "python-multipart", "requests", "requests-ntlm", "segno", "uvicorn",
+]
+
+[project.optional-dependencies]
+test = ["pytest", "httpx"]
+
+[tool.setuptools]
+packages = ["aegis", "aegis.connectors"]
+
+[tool.setuptools.dynamic]
+version = { attr = "aegis.__version__" }
+
+[tool.setuptools.package-data]
+aegis = ["templates/*.html", "static/*"]

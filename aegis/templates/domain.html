@@ -1,0 +1,121 @@
+{% extends "base.html" %}
+{% block title %}{{ d.name }} - AEGIS{% endblock %}
+{% macro pct(part, all) %}{% if all %}{{ "%.1f"|format(100 * part / all) }} %{% else %}no data{% endif %}{% endmacro %}
+{% block main %}
+<div class="head"><h1>{{ d.name }}</h1><form method="post" action="/domains/{{ d.name }}/check"><button class="quiet">Check DNS again</button></form></div>
+{% from "parts.html" import finding, area, outcome %}
+{% if not state or not state.checked_at %}<p><span class="tag info">Checking</span> The first check takes up to a minute.</p>
+{% else %}
+{% if state.internal %}<div class="error" role="alert"><strong>AEGIS sees an internal version of this domain.</strong> The DNS server in use answers with internal name servers, so nothing about public DNS can be said. Enter public DNS servers under <a href="/settings">Settings</a>.</div>{% endif %}
+<dl class="areas">{% for key, label in (("forgery", "Forgery"), ("mail", "Mail"), ("names", "Names"), ("dns", "DNS")) %}
+{% set a = state.areas.get(key) %}<div><dt>{{ label }}</dt><dd>{{ area(a) }}{% for reason in a.reasons if not state.internal %}<br><small>{{ reason }}</small>{% endfor %}</dd></div>{% endfor %}</dl>
+<h2>What to fix</h2>
+{% if findings %}<ol class="findings">{% for f in findings %}{{ finding(f, here=true) }}{% endfor %}</ol>
+{% elif state.internal %}<p>Not checked.</p>
+{% else %}<p>Nothing was found in the parts AEGIS could check.</p>{% endif %}
+<p class="muted">Checked {{ state.checked_at|ago }}, then every hour.</p>
+
+{% if step %}<h2 id="policy">Next step for the DMARC policy</h2>
+{% if step.state == "inherited" %}<p>This domain follows the policy of {{ step["from"] }}, which is {{ step.policy or "missing" }}. Change it there.</p>
+{% elif step.state == "done" %}<p><span class="tag good">Reject</span> This is the strictest policy. Receivers refuse forged mail. Keep an eye on new senders below.</p>
+{% else %}
+{% if step.state == "ready" %}<p><span class="tag good">Ready</span> {% if step.policy == step.target %}You can end the test mode.{% else %}You can change the policy from {{ step.policy }} to {{ step.target }}.{% endif %}</p>
+{% if step.target == "reject" %}<p><strong>Reject is not right for every domain.</strong> If your people write to mailing lists, their mail can be refused, and quarantine is a good final policy.{% if step.forwarders %} The reports show such forwarded mail, so AEGIS advises to stay with quarantine.{% endif %}{% if step.spf_only %} {{ step.spf_only[:3]|join(", ") }} {{ "has" if step.spf_only|length == 1 else "have" }} no DKIM signature, so forwarded mail from there would be refused.{% endif %}</p>{% endif %}
+<p>Publish this record instead of the present one. AEGIS then compares the reports for 14 days and warns you if your mail suffers. To go back, publish the old record again.</p>
+<pre class="wrap" tabindex="0">{{ step.record }}</pre>
+<p><a href="/domains/{{ d.name }}/try?kind=DMARC&amp;value={{ step.value|urlencode }}">Try this record first</a></p>
+{% else %}<p><span class="tag warn">Not yet</span> The policy is {{ step.policy }}. Before you move to {{ step.target }}:</p>
+<ul>{% for t in step.todo %}<li>{{ t }}</li>{% endfor %}</ul>{% endif %}
+{% if step.mails %}<p>With {{ step.target }}, {{ "{:,}".format(step.failed) }} of {{ "{:,}".format(step.mails) }} mails in the last 30 days would have {{ "gone to spam" if step.target == "quarantine" else "been refused" }}{% if step.failed %}:
+{% for key, label in (("own", "from senders you marked as yours"), ("forwarder", "from forwarding"), ("foreign", "from senders that are not yours"), ("open", "from senders without a decision")) if step.lost.get(key) %}{{ "{:,}".format(step.lost[key]) }} {{ label }}{{ ", " if not loop.last }}{% endfor %}{% endif %}.</p>{% endif %}
+{% if step.silent %}<p>No mail passed DMARC in the last 30 days. If this domain never sends mail, you can publish p=reject at once.</p>{% endif %}
+{% if step.sp %}<p class="muted">Subdomains keep their own policy, sp={{ step.sp }}.</p>{% endif %}
+{% endif %}{% endif %}
+{% endif %}
+
+<h2 id="senders">Senders, last 30 days</h2>
+{% macro sender_row(g, choose) %}<li><div class="line"><strong>{{ g.sender }}</strong>{% if g.decision %} <span class="tag info">{{ choices[g.decision] }}</span>{% endif %}
+<span class="muted">{{ "{:,}".format(g.mails) }} mails, {{ pct(g.passed, g.mails) }} pass, {{ "{:,}".format(g.failed) }} fail</span></div>
+<small>{{ g.count }} {{ "address" if g.count == 1 else "addresses" }}: {{ g.ips|join(", ") }}{{ " and others" if g.count > 5 }}</small>
+{% if choose %}{% if g.reason %}<p>{{ g.reason }}{% if g.signed %} Signed by {{ g.signed|join(", ") }}.{% endif %}{% if g.envelope %} Technical sender: {{ g.envelope|join(", ") }}.{% endif %}</p>{% endif %}
+{% if g.decision == "own" %}<p><b>How to repair:</b> let this service sign its mail with DKIM for {{ d.name }}. That also survives forwarding. If it cannot, let it use an address in {{ d.name }} as the technical sender (Return-Path) and add its servers to SPF.</p>{% endif %}
+{% if g.pending %}<p class="muted">AEGIS is looking up the name of this sender. You can decide in a few minutes.</p>
+{% else %}<form class="inline" method="post" action="/domains/{{ d.name }}/senders"><input type="hidden" name="sender" value="{{ g.sender }}">
+{% if g.decision %}<button class="small" name="decision" value="undo" aria-label="Undo the decision for {{ g.sender }}">Undo</button><small>Decided by {{ g.by }}</small>
+{% else %}{% for key, label in choices.items() %}<button class="small" name="decision" value="{{ key }}" aria-label="{{ label }}: {{ g.sender }}">{{ label }}</button>{% endfor %}<small>AEGIS guesses: {{ choices[g.guess] }}</small>{% endif %}</form>{% endif %}{% endif %}</li>{% endmacro %}
+{% if senders %}
+<p>Servers of one organisation are shown as one sender. Decide only where mail fails. Your decision changes nothing in DNS, it only tells AEGIS when a stricter policy is safe.</p>
+{% set ask = senders|selectattr("ask")|list %}{% set decided = senders|selectattr("decision")|rejectattr("works")|list %}
+{% set works = senders|selectattr("works")|sort(attribute="mails", reverse=true)|list %}{% set small = senders|selectattr("small")|rejectattr("decision")|list %}
+{% if ask %}<h3>Is this mail yours?</h3><ul class="senders">{% for g in ask %}{{ sender_row(g, true) }}{% endfor %}</ul>
+{% else %}<p><span class="tag good">OK</span> No sender needs a decision.</p>{% endif %}
+{% if decided %}<h3>Decided</h3><ul class="senders">{% for g in decided %}{{ sender_row(g, true) }}{% endfor %}</ul>{% endif %}
+{% if works %}<details><summary>{{ works|length }} {{ "sender passes" if works|length == 1 else "senders pass" }} DMARC, {{ "{:,}".format(works|sum(attribute="mails")) }} mails</summary><ul class="senders">{% for g in works[:100] %}{{ sender_row(g, false) }}{% endfor %}</ul></details>{% endif %}
+{% if small %}<details><summary>{{ small|length }} small {{ "sender" if small|length == 1 else "senders" }} with {{ small|sum(attribute="failed") }} failing mails, no decision needed</summary><ul class="senders">{% for g in small[:100] %}{{ sender_row(g, false) }}{% endfor %}</ul></details>{% endif %}
+{% else %}<p>No reports cover the last 30 days.</p>{% endif %}
+
+{% if points %}<h2>What AEGIS checked</h2>
+<p class="muted">Open a line to read what it means.</p>
+{% for key, label in (("forgery", "Can others send mail as you?"), ("mail", "Is your mail set up right?"), ("names", "Do your names lead somewhere safe?"), ("dns", "Is your DNS healthy?")) %}<h3>{{ label }}</h3>
+{% for p in points if p.area == key %}<details><summary>{{ p.title }} <span class="tag {{ p.tag }}">{{ p.short }}</span></summary><p>{{ p.text }}</p>{% if p.detail %}<p>{{ p.detail }}</p>{% endif %}</details>{% endfor %}{% endfor %}
+{% endif %}
+
+{% if state and state.checked_at %}
+{% if chart %}<h2>Daily results</h2>
+{% for p in chart.panels %}<h3>{{ p.title }}</h3>
+<div class="scroll plot"><svg viewBox="0 0 {{ chart.width }} {{ chart.height }}" role="img" aria-label="{{ p.title }}. The table below has all numbers.">
+<line class="grid" x1="{{ chart.left }}" x2="{{ chart.width }}" y1="{{ chart.topline }}" y2="{{ chart.topline }}"/><line class="axis" x1="{{ chart.left }}" x2="{{ chart.width }}" y1="{{ chart.base }}" y2="{{ chart.base }}"/>
+<text x="{{ chart.left - 8 }}" y="{{ chart.topline + 4 }}" text-anchor="end">{{ p.top }}</text><text x="{{ chart.left - 8 }}" y="{{ chart.base }}" text-anchor="end">0</text>
+{% for t in chart.ticks %}<text x="{{ chart.left if t.at == "start" else chart.width if t.at == "end" else t.x }}" y="{{ chart.height - 4 }}" text-anchor="{{ t.at }}">{{ t.text }}</text>{% endfor %}
+{% for m in chart.marks %}<line class="mark" x1="{{ m.x }}" x2="{{ m.x }}" y1="{{ chart.topline }}" y2="{{ chart.base }}"/><text x="{{ m.x }}" y="11" text-anchor="middle">{{ m.n }}</text>{% endfor %}
+{% for b in p.bars %}<g>{% if b.path %}<path class="{{ p.kind }}" d="{{ b.path }}"/>{% endif %}<rect class="hit" x="{{ b.x }}" y="{{ chart.topline }}" width="{{ chart.slot }}" height="{{ chart.base - chart.topline }}"/><title>{{ b.tip }}</title></g>{% endfor %}
+</svg></div>{% endfor %}
+{% if chart.marks %}<p>DNS changes: {% for m in chart.marks %}<b>{{ m.n }}</b> on {{ m.day }}, {{ m.what|join(", ") }}{{ "; " if not loop.last }}{% endfor %}.</p>{% endif %}
+<p class="muted">Reports arrive one or two days later, so the latest days are incomplete.</p>
+<details><summary>Numbers as a table</summary><div class="scroll"><table><thead><tr><th>Day</th><th class="num">Mails</th><th class="num">Fail DMARC</th></tr></thead><tbody>
+{% for t in chart.table %}<tr><td>{{ t.day }}</td><td class="num">{{ "{:,}".format(t.mails) }}</td><td class="num">{{ "{:,}".format(t.failed) }}</td></tr>{% endfor %}</tbody></table></div></details>
+{% endif %}
+
+<h2>Changes seen</h2>
+{% if changes %}<div class="scroll"><table><thead><tr><th>When</th><th>Record</th><th>Before</th><th>After</th><th>Effect on mail</th></tr></thead><tbody>
+{% for c in changes %}<tr><td>{{ c.at|time }}</td><td>{{ c.kind }}<br><small>{{ c.name }}</small></td>
+{% for side in (c.old, c.new) %}<td>{% for v in side|loads %}<code>{{ v }}</code><br>{% else %}none{% endfor %}</td>{% endfor %}<td>{{ outcome(c.outcome|loads) or "not measured" }}</td></tr>{% endfor %}
+</tbody></table></div>{% else %}<p>None since AEGIS began to watch this domain. A change is listed after AEGIS has seen it twice, about five minutes apart. For DMARC, SPF and DKIM, it then compares the reports for 14 days.</p>{% endif %}
+
+<h2>Records</h2>
+<div class="scroll"><table><tbody>
+{% for r in records %}<tr><th>{{ r.kind }}<br><small>{{ r.name }}</small>{% if r.kind in ("DMARC", "SPF", "DKIM", "MX") %}<br><a class="try" href="/domains/{{ d.name }}/try?kind={{ r.kind }}&amp;name={{ r.name|urlencode }}">Try a change</a>{% endif %}</th><td>{% if r.error %}<span class="tag warn">Could not check</span> <small>{{ r.error }}</small><br>{% endif %}{% for v in (r.value|loads or []) %}<code>{{ v }}</code><br>{% else %}{% if not r.error %}none{% endif %}{% endfor %}</td></tr>{% endfor %}
+</tbody></table></div>
+
+<h2>Names</h2>
+{% if state.facts.names %}<div class="scroll"><table><thead><tr><th>Name</th><th>Leads to</th></tr></thead><tbody>
+{% for n in state.facts.names if n.exists %}<tr><td>{{ n.name }}</td><td>{{ n.to or ("its own address" if n.address else "no address" if n.address is defined else "") }}</td></tr>{% endfor %}
+</tbody></table></div>{% endif %}
+<form method="post" action="/domains/{{ d.name }}/names">
+<label>More names to check <span class="muted">(optional)</span><textarea name="names" rows="4" spellcheck="false" placeholder="shop.{{ d.name }}">{{ extra|join("\n") }}</textarea>
+<small>One per line. AEGIS already checks the names in your reports and a few common ones. It cannot list a zone by itself.</small></label>
+<button class="quiet">Save names</button></form>
+{% endif %}
+
+<h2>Reports</h2>
+{% if reports %}
+<p>{{ total.n }} reports, the oldest starts on {{ total.first|day }}.{% if total.n > 50 %} The latest 50 are shown.{% endif %}</p>
+<div class="scroll"><table>
+<thead><tr><th>Period</th><th>From</th><th>For</th><th>Policy</th><th class="num">Mails</th><th class="num">Pass DMARC</th></tr></thead>
+<tbody>{% for r in reports %}
+<tr><td>{{ r.begin|day }} to {{ r.end|day }}</td><td>{{ r.org }}</td><td>{{ r.policy_domain }}</td><td>{{ (r.policy|loads).p }}</td><td class="num">{{ "{:,}".format(r.mails or 0) }}</td><td class="num">{{ pct(r.passed, r.mails) }}</td></tr>
+{% endfor %}</tbody></table></div>
+{% else %}<p>No reports yet. After adding a domain, AEGIS reads the connected mailboxes again.</p>{% endif %}
+
+{% if me.role == "admin" %}
+{% if members %}<h2>Who can see this domain</h2>
+<ul>{% for m in members %}<li>{{ m.name }}, {{ "proven by DNS" if m.how == "dns" else "approved by an administrator" }}
+<form class="inline" method="post" action="/claims/{{ d.name }}/decide"><input type="hidden" name="person" value="{{ m.id }}"><button class="small" name="decision" value="revoke" aria-label="End access for {{ m.name }}">End access</button></form></li>{% endfor %}</ul>{% endif %}
+<h2>Remove</h2>
+<form class="inline" method="post" action="/domains/{{ d.name }}/delete">
+<label class="check"><input type="checkbox" name="confirm" value="yes" required> Remove this domain and its stored reports. The mailbox is not changed.</label><button class="danger">Remove</button>
+</form>
+{% else %}<h2>Leave</h2>
+<form method="post" action="/claims/{{ d.name }}/remove"><button class="danger">Remove from my domains</button><p class="muted">AEGIS keeps the reports. To see the domain again, you must prove control again.</p></form>
+{% endif %}
+{% endblock %}

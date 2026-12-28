@@ -1,0 +1,29 @@
+# Copy this file to compose.yaml and adapt the copy. Updates never touch compose.yaml.
+services:
+  aegis:
+    build: .
+    image: aegis
+    ports:
+      # Replace ADDRESS. AEGIS does not start before that.
+      #   127.0.0.1  only this computer can open AEGIS, also right behind a reverse proxy on this computer
+      #   the address of this computer in your network  other computers can open AEGIS too. Without HTTPS,
+      #   passwords cross the network readable, so use this only for tests in a network you trust.
+      - "ADDRESS:8080:8080"
+    volumes:
+      - data:/data              # database
+      - secrets:/secrets        # keys for the stored credentials; back up separately
+    # If the container cannot find your Exchange server by name, enter your internal DNS server:
+    # dns: ["192.0.2.53"]
+    # If your own reverse proxy with HTTPS is in front of AEGIS (compose.https.example.yaml brings one):
+    # environment: ["AEGIS_HTTPS=1"]
+    read_only: true
+    tmpfs: ["/tmp"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 2g
+    pids_limit: 200
+    restart: unless-stopped
+
+volumes:
+  data:
+  secrets:

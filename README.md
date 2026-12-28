@@ -1,1 +1,203 @@
 # AEGIS
+
+AEGIS is a self-hosted DMARC and DNS security monitor.
+
+**Version 0.8.0 is a test version.** It reads DMARC reports from existing mailboxes without changing them, checks the DNS of your domains every hour and shows what to fix. It compares the reports for 14 days after each change and can send alerts by email. It explains each finding, lets you sort the senders and tells you when a stricter DMARC policy is safe. Other people can add their own domains after they prove control of them.
+
+## Start
+
+You need Docker with Compose. The first build downloads packages from Docker Hub and PyPI.
+
+```
+git clone https://github.com/Patgart/AEGIS.git
+cd AEGIS
+cp compose.example.yaml compose.yaml
+```
+
+This example has no HTTPS. For use by several people, take `compose.https.example.yaml` instead, see [HTTPS](#https).
+
+Open `compose.yaml` and replace `ADDRESS` with the address on which AEGIS is reachable. The comments in the file explain the choices. Then start AEGIS:
+
+```
+docker compose up -d --build
+docker compose logs aegis
+```
+
+The log shows a setup code. Open port 8080 on the address you chose, for example <http://localhost:8080>, enter the code and create the administrator.
+
+If the container cannot find your Exchange server by name, enter your internal DNS server under `dns:` in `compose.yaml` and run `docker compose up -d` again.
+
+## Connect local Exchange
+
+1. Create an ordinary service account with a mailbox of its own.
+2. In AEGIS, choose **Add mailbox**, then **Local Exchange**. Use a server name that is in the server's certificate. If your own authority issued the certificate, paste its root certificate. If the certificate does not contain the name, you can accept a different name in the connection; this is less secure.
+3. AEGIS shows a script for the Exchange Management Shell. It gives the account the `Reviewer` right on the report folder. Run it.
+4. Select **Test connection**.
+
+AEGIS signs in with NTLM over TLS and supports Extended Protection. A load balancer or TLS inspection that replaces the certificate breaks that sign-in.
+
+## Connect Exchange Online
+
+You need a report mailbox and a second, unrelated mailbox that AEGIS must not be able to open.
+
+1. In AEGIS, choose **Add mailbox**, then **Exchange Online**, and download the certificate.
+2. Register an app in Entra, upload the certificate and remove all API permissions. **Do not grant `Mail.Read` in Entra**, because that opens every mailbox in the tenant.
+3. Enter the IDs in AEGIS. It then shows a script for Exchange Online PowerShell that limits the app to the one mailbox. Run it.
+4. Select **Test connection**. Exchange Online can take 30 minutes to 2 hours to apply the permission.
+
+AEGIS stays disconnected until the second mailbox is refused. Do not work around this check in a live tenant.
+
+## Monitor domains
+
+Add a domain on the overview. AEGIS then checks it every hour and answers four questions:
+
+| Column | What is checked |
+| --- | --- |
+| Forgery | DMARC record, its policy and report addresses |
+| Mail | SPF, DKIM keys in use, mail servers, MTA-STS, and whether today's SPF still covers the senders of the last 30 days |
+| Names | Aliases and SPF entries that lead to names others could take over |
+| DNS | Name servers and DNSSEC |
+
+AEGIS never changes DNS. If something could not be checked, the column says so and is not shown as good. A change in DNS is listed after AEGIS has seen it twice.
+
+**If your DNS server has an internal version of your domains,** AEGIS says so. Enter public DNS servers under **Settings**.
+
+After a change of DMARC, SPF or DKIM, AEGIS compares the reports before and after it for 14 days. It reports senders whose mail passes less often or is newly blocked.
+
+## Tighten the DMARC policy
+
+The page of a domain shows the next step for its policy and what is still missing.
+
+1. AEGIS groups the senders of the last 30 days by the organisation that runs the servers. A server name counts only if it leads back to the same address.
+2. Where mail fails, decide whether the sender is yours, forwards your mail or is not yours. AEGIS shows what the reports suggest. The decision changes nothing in DNS.
+3. AEGIS calls the next policy ready when reports cover 30 days under the present one, no decision is open, your own senders pass, and no serious finding or recent change is in the way. It shows the record to publish and how much mail the step would have affected.
+
+Anybody can send forged reports to a public report address. AEGIS therefore calls no policy ready until an administrator has confirmed on the page of the mailbox that its reporters look right.
+
+The waiting times and the warning about mailing lists follow RFC 9989. For domains whose people write to mailing lists, quarantine is a good final policy.
+
+## Try a change
+
+**Try a change** next to a DMARC, SPF, DKIM or MX record shows what another value would do before you publish it: which findings appear or disappear, and which mails of the last 30 days would pass or fail. AEGIS starts from the results in your reports and calculates only what the change affects. It cannot see mail that no receiver reported, and it stores nothing.
+
+## Email alerts
+
+Enter your mail server under **Settings**. AEGIS sends a test message and saves the settings only if the server accepts it. The first message lists all open critical and high problems. After that, AEGIS writes only when a problem is new, gets worse or is resolved, when a mailbox can no longer be read, and before the Entra certificate expires.
+
+## Users
+
+Create an invitation link under **Users** and send it to the person yourself. It works once, for 7 days.
+
+- A **user** adds domains and sees only those. Before AEGIS shows any report, the person publishes a TXT record `_aegis.<domain>` with a personal code, or you approve the domain on the overview.
+- An **administrator** sees and changes everything, including mailboxes and settings.
+- Every person can turn on alerts about their own domains under **Account**.
+- Everybody can turn on **one-time codes** from an authenticator app under **Account**. This is advisable for administrators.
+- AEGIS does not repeat the proof. When a domain changes hands, end the access on the page of the domain.
+
+Before you invite others, set up HTTPS as described below. Without it, passwords cross the network readable.
+
+## HTTPS
+
+`compose.https.example.yaml` runs AEGIS behind the reverse proxy Caddy.
+
+1. Copy the file to `compose.yaml`. If you already have a `compose.yaml`, keep a copy and carry over your own lines, such as `dns:`.
+2. Replace `ADDRESS` in both lines with the address of the computer, and `NAME` with the name people will type. Your DNS must lead this name to the address.
+3. Choose the certificate:
+
+| Choice | Suits | What to do |
+| --- | --- | --- |
+| A. Caddy's own authority | internal names, quick start | Nothing more. Browsers warn until they trust the authority. |
+| B. Your own certificate | a company authority | Put `aegis.crt` (with intermediate certificates) and `aegis.key` into the folder `certs`. |
+| C. Let's Encrypt | names in public DNS | Port 80 or 443 must be reachable from the internet. |
+
+4. Start with `docker compose up -d --build` and open `https://NAME`. Then enter this address under **Settings** as the address of AEGIS for links in alerts.
+
+For choice A, copy the certificate of the authority and let your computers trust it, for example through a group policy:
+
+```
+docker compose cp caddy:/data/caddy/pki/authorities/local/root.crt aegis-ca.crt
+```
+
+Update Caddy from time to time with `docker compose pull caddy`. If you use another reverse proxy, let it pass on the `Host` header unchanged and set `AEGIS_HTTPS=1`. After you have opened AEGIS with HTTPS, browsers refuse plain HTTP for the same name for a year.
+
+## What AEGIS reads and keeps
+
+- It never moves, deletes or marks mail.
+- It opens only messages whose subject or file name looks like a DMARC report. Of other mail it stores a hash of the message ID and the date.
+- For domains that nobody has added, it keeps only the domain name and dates.
+- It imports up to 13 months, newest first, and then reads every 15 minutes.
+
+**Outbound connections:** your DNS server, your mail server on port 443 or 993, the mail server for alerts, and for Exchange Online `login.microsoftonline.com` and `graph.microsoft.com`. If a domain announces MTA-STS, AEGIS reads `https://mta-sts.<domain>`. To name the senders in your reports, AEGIS asks the DNS server for the names of their addresses. If a record leads to a domain that does not exist, AEGIS asks `data.iana.org` for the responsible registry and then asks that registry about this domain.
+
+## Pass on a test result
+
+Each mailbox page links to **Test result as text**. It leaves out names, addresses, server names and credentials. Read it once before you share it.
+
+## Maintain
+
+| Task | Command |
+| --- | --- |
+| Update | `git pull`, then `docker compose up -d --build` |
+| Log | `docker compose logs aegis` |
+| Stop | `docker compose down` |
+| Delete everything, including stored reports and keys | `docker compose down --volumes` |
+
+The volume `data` holds the database. The volume `secrets` holds the keys for the stored credentials; without it, mailboxes must be connected again.
+
+### Back up and restore
+
+```
+docker compose exec -T aegis /app/bin/python -m aegis backup > aegis-backup.tar
+```
+
+This works while AEGIS runs. **Keep the file as safe as a password:** it contains the reports, the encrypted mailbox credentials and the keys to decrypt them.
+
+To restore, also on a new server with an empty installation:
+
+```
+docker compose stop
+docker compose run --rm -T aegis /app/bin/python -m aegis restore < aegis-backup.tar
+docker compose up -d
+```
+
+### Undo an update
+
+Before a new version starts for the first time, AEGIS copies the database inside the volume `data` and keeps the last two copies. To go back, first restore the copy, then start the earlier version. Reports read since the update are read again from the mailbox if they are still there.
+
+```
+docker compose stop
+docker compose run --rm aegis /app/bin/python -m aegis undo-update
+git checkout <earlier commit>
+docker compose up -d --build
+```
+
+### Nobody can sign in any more
+
+```
+docker compose exec aegis /app/bin/python -m aegis reset NAME
+```
+
+This turns off the one-time codes of this user and prints an address for a new password.
+
+Your `compose.yaml` is not part of the repository, so updates do not change it. When `compose.example.yaml` changes, compare it with your file.
+
+If you installed 0.4.0 or earlier and changed `compose.yaml`, update once like this. Your settings and all stored data are kept.
+
+```
+cp compose.yaml my-compose.yaml
+git checkout HEAD -- compose.yaml
+git pull
+mv my-compose.yaml compose.yaml
+docker compose up -d --build
+```
+
+## Develop
+
+```
+pip install -e ".[test]"
+pytest tests
+```
+
+The tests use simulated servers. The simulated Exchange server performs a real NTLM handshake with channel binding over TLS.
+
+Licence: AGPL-3.0-only

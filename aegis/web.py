@@ -1,0 +1,1070 @@
+"""Web interface. Pages are rendered on the server and work without JavaScript."""
+
+import hashlib
+import ipaddress
+import json
+import logging
+import os
+import re
+import secrets
+import threading
+import time
+from contextlib import asynccontextmanager
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Annotated
+from urllib.parse import urlsplit
+
+from argon2 import PasswordHasher
+from argon2.exceptions import Argon2Error, InvalidHashError
+from fastapi import Depends, FastAPI, Form, HTTPException, Request
+from fastapi.responses import PlainTextResponse, RedirectResponse, Response
+from fastapi.staticfiles import StaticFiles
+from fastapi.templating import Jinja2Templates
+from starlette.middleware.sessions import SessionMiddleware
+
+from . import __version__, alerts, chart, checks, claims, codes, explain, senders, sync, trial
+from .connectors.base import StepError
+from .connectors.graph import new_certificate
+from .dnsclient import clean_domain
+from .monitor import Monitor, valid_extra
+from .store import Store, now
+
+log = logging.getLogger("aegis")
+HERE = Path(__file__).parent
+KINDS = {"graph": "Exchange Online", "ews": "Local Exchange", "imap": "Other mail server (IMAP)"}
+FIELDS = {
+    "graph": ("mailbox", "folder", "control_mailbox", "tenant_id", "app_id", "object_id"),
+    "ews": ("server", "mailbox", "folder", "control_mailbox", "username", "auth", "ca", "any_name"),
+    "imap": ("server", "folder", "username", "ca", "any_name"),
+}
+REQUIRED = {
+    "graph": ("mailbox", "control_mailbox", "tenant_id", "app_id", "object_id"),
+    "ews": ("server", "mailbox", "username"),
+    "imap": ("server", "username"),
+}
+ADDRESS = re.compile(r"[A-Za-z0-9._%+&-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+")
+HOST = re.compile(r"[A-Za-z0-9]([A-Za-z0-9.-]{0,251}[A-Za-z0-9])?")
+GUID = re.compile(r"[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}")
+FOLDER = re.compile(r"[^\x00-\x1f'\"`$‘’‚‛“”„]*")  # also goes into the PowerShell shown to the administrator
+MIN_PASSWORD = 12
+CSP = "default-src 'none'; style-src 'self'; img-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
+
+class Hasher:
+    """Each hash needs 64 MB, so only a few run at once. Otherwise many sign-in attempts could use up the memory."""
+
+    def __init__(self):
+        self._hasher, self._slots = PasswordHasher(), threading.BoundedSemaphore(4)
+
+    def hash(self, password):
+        with self._slots:
+            return self._hasher.hash(password)
+
+    def verify(self, known, password):
+        with self._slots:
+            return self._hasher.verify(known, password)
+
+
+hasher = Hasher()
+templates = Jinja2Templates(directory=HERE / "templates")
+
+
+def _time(value, form="%Y-%m-%d %H:%M UTC"):
+    return datetime.fromtimestamp(value, UTC).strftime(form) if value else "never"
+
+
+def _ago(value):
+    if not value:
+        return "never"
+    minutes = max(0, now() - value) // 60
+    if minutes < 60:
+        return f"{minutes} min ago"
+    return f"{minutes // 60} h ago" if minutes < 2880 else f"{minutes // 1440} days ago"
+
+
+templates.env.filters.update(time=_time, day=lambda v: _time(v, "%Y-%m-%d"), ago=_ago, loads=lambda v: json.loads(v or "null"), why=explain.why)
+templates.env.globals.update(kinds=KINDS, version=__version__)
+
+
+ORDER = "CASE severity WHEN 'critical' THEN 0 WHEN 'high' THEN 1 ELSE 2 END, since DESC, domain, key"
+STALE = 3 * 3600
+
+
+def state(row) -> dict:
+    """The stored result of the last check. Old results count as unknown, never as good."""
+    result = json.loads(row["result"] or "null") or {"areas": {}, "facts": {}, "internal": False}
+    if row["checked_at"] and row["checked_at"] < now() - STALE:
+        for area in result["areas"].values():
+            if area["state"] == "ok":
+                area.update(state="unknown", text="Not checked recently")
+    return {**result, "checked_at": row["checked_at"]}
+
+
+class NeedLogin(Exception):
+    pass
+
+
+class Throttle:
+    """After five wrong passwords for a name, only one attempt per 30 seconds is looked at."""
+
+    def __init__(self):
+        self.failures, self.lock = {}, threading.Lock()
+
+    def allowed(self, name=""):
+        with self.lock:
+            count, last = self.failures.get(name.lower(), (0, 0.0))
+            return count < 5 or time.monotonic() - last > 30
+
+    def failed(self, name=""):
+        with self.lock:
+            if len(self.failures) > 1000:
+                self.failures.pop(next(iter(self.failures)))
+            count, _ = self.failures.pop(name.lower(), (0, 0.0))
+            self.failures[name.lower()] = (count + 1, time.monotonic())
+
+    def reset(self, name=""):
+        with self.lock:
+            self.failures.pop(name.lower(), None)
+
+
+def clean_config(kind, form) -> dict:
+    config = {f: str(form.get(f, "")).strip() for f in FIELDS[kind]}
+    missing = [f.replace("_", " ") for f in REQUIRED[kind] if not config[f]]
+    if missing:
+        raise ValueError("Please fill in: " + ", ".join(missing) + ".")
+    for f in ("mailbox", "control_mailbox"):
+        if config.get(f) and not ADDRESS.fullmatch(config[f]):
+            raise ValueError(f"The {f.replace('_', ' ')} is not a valid email address.")
+    if "server" in config and not HOST.fullmatch(config["server"]):
+        raise ValueError("Enter only the server name, for example mail.example.com, without https:// or a path.")
+    for f in ("tenant_id", "app_id", "object_id"):
+        if config.get(f) and not GUID.fullmatch(config[f]):
+            raise ValueError(f"The {f.replace('_', ' ')} must look like 00000000-0000-0000-0000-000000000000.")
+    if not FOLDER.fullmatch(config["folder"]):
+        raise ValueError("The folder name contains characters that AEGIS does not support, such as quotes.")
+    if config.get("any_name") not in (None, "", "yes"):
+        raise ValueError("Unknown certificate option.")
+    if config.get("auth") not in (None, "ntlm", "basic"):
+        raise ValueError("Unknown sign-in method.")
+    if config.get("control_mailbox") and config["control_mailbox"].lower() == config["mailbox"].lower():
+        raise ValueError("The second mailbox must be a different one.")
+    return config
+
+
+def new_epoch() -> int:
+    """Random, so that an old cookie never fits an account that was created later."""
+    return secrets.randbelow(2**62)
+
+
+def token_hash(token: str) -> str:
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+def clean_smtp(c):
+    if not HOST.fullmatch(c["server"]):
+        raise ValueError("Enter the name of the mail server, for example mail.example.com.")
+    if not c["port"].isdigit() or int(c["port"]) not in (25, 465, 587, 2525):
+        raise ValueError("The port must be 25, 465, 587 or 2525.")
+    if c["security"] not in ("starttls", "tls", "none"):
+        raise ValueError("Unknown encryption.")
+    if c["any_name"] not in ("", "yes"):
+        raise ValueError("Unknown certificate option.")
+    if c["security"] == "none" and c["username"]:
+        raise ValueError("A password is never sent without encryption. Choose an encryption or leave the user name empty.")
+    for f in ("sender", "recipient"):
+        if not ADDRESS.fullmatch(c[f]):
+            raise ValueError(f"The {f} is not a valid email address.")
+    if c["url"] and (urlsplit(c["url"]).scheme not in ("http", "https") or not urlsplit(c["url"]).hostname
+                     or any(ch.isspace() for ch in c["url"])):
+        raise ValueError("The address of AEGIS must begin with http:// or https://.")
+
+
+def ps(text: str) -> str:
+    """Quote for PowerShell, which also treats typographic quotes as quotes."""
+    return "'" + re.sub("(['‘’‚‛])", r"\1\1", text) + "'"
+
+
+def create_app(data_dir=None, secrets_dir=None) -> FastAPI:
+    store = Store(data_dir or os.environ.get("AEGIS_DATA", "/data"),
+                  secrets_dir or os.environ.get("AEGIS_SECRETS", "/secrets"))
+    def read_all():
+        with store.db() as db:
+            for row in db.execute("SELECT id FROM mailboxes WHERE enabled=1").fetchall():
+                syncer.request(row["id"])
+
+    monitor = Monitor(store, on_new_domain=read_all)
+    syncer = sync.Syncer(store, on_new_reports=monitor.request)
+    alerter = alerts.Alerter(store)
+    throttle = Throttle()
+    setup_code = secrets.token_urlsafe(18)
+    https = os.environ.get("AEGIS_HTTPS") == "1"
+    setup_lock = threading.Lock()
+
+    def has_user():
+        with store.db() as db:
+            return db.execute("SELECT 1 FROM users").fetchone() is not None
+
+    @asynccontextmanager
+    async def lifespan(_):
+        if not has_user():
+            print(f"\nAEGIS setup code: {setup_code}\n"
+                  "Open AEGIS in the browser and enter this code to create the administrator.\n", flush=True)
+        syncer.start()
+        monitor.start()
+        alerter.start()
+        yield
+        alerter.stop()
+        monitor.stop()
+        syncer.stop()
+
+    app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
+    app.state.store, app.state.monitor, app.state.setup_code = store, monitor, setup_code
+    app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
+
+    @app.middleware("http")
+    async def guard(request: Request, call_next):
+        if request.method not in ("GET", "HEAD"):
+            # Browsers always send Origin with a cross-site POST; it must name this site.
+            origin = request.headers.get("origin")
+            if not origin or urlsplit(origin).netloc != request.headers.get("host"):
+                return PlainTextResponse("This request did not come from AEGIS itself.", 403)
+            if int(request.headers.get("content-length") or 10**9) > 200_000:
+                return PlainTextResponse("Too large.", 413)
+        response = await call_next(request)
+        response.headers.update({
+            "Content-Security-Policy": CSP, "X-Content-Type-Options": "nosniff", "Referrer-Policy": "same-origin"})
+        if not request.url.path.startswith("/static"):
+            response.headers["Cache-Control"] = "no-store"
+        if https:
+            response.headers["Strict-Transport-Security"] = "max-age=31536000"
+        return response
+
+    app.add_middleware(SessionMiddleware, secret_key=store.session_key.decode(), session_cookie="aegis",
+                       same_site="strict", https_only=https, max_age=12 * 3600)
+
+    def user(request: Request):
+        with store.db() as db:
+            row = db.execute("SELECT * FROM users WHERE id=? AND session_epoch=?",
+                             (request.session.get("user"), request.session.get("epoch"))).fetchone()
+        if row is None:
+            raise NeedLogin
+        return row
+
+    def admin(row=Depends(user)):
+        if row["role"] != "admin":
+            raise HTTPException(403, "Only an administrator can open this page.")
+        return row
+
+    signed_in, admin_only = [Depends(user)], [Depends(admin)]
+
+    @app.exception_handler(NeedLogin)
+    async def to_login(_, __):
+        return RedirectResponse("/login", 303)
+
+    @app.exception_handler(HTTPException)
+    async def not_found(request, e):
+        return page(request, "message.html", status=e.status_code, title=str(e.detail))
+
+    def page(request, template, status=200, **values):
+        me = None
+        if request.session.get("user"):
+            with store.db() as db:
+                me = db.execute("SELECT * FROM users WHERE id=? AND session_epoch=?",
+                                (request.session["user"], request.session.get("epoch"))).fetchone()
+        return templates.TemplateResponse(request, template, {"me": me, **values}, status_code=status)
+
+    def go(path):
+        return RedirectResponse(path, 303)
+
+    def log_in(request, row):
+        request.session.clear()
+        request.session.update(user=row["id"], epoch=row["session_epoch"])
+
+    # --- sign-in -------------------------------------------------------------------------
+
+    @app.get("/healthz")
+    def health():
+        with store.db() as db:
+            db.execute("SELECT 1")
+        ok = syncer.alive and monitor.alive and alerter.alive
+        return PlainTextResponse("ok" if ok else "a background task stopped", 200 if ok else 503)
+
+    @app.get("/login")
+    def login_page(request: Request):
+        return page(request, "login.html", setup=not has_user())
+
+    @app.post("/setup")
+    def setup(request: Request, code: Annotated[str, Form()], name: Annotated[str, Form()],
+              password: Annotated[str, Form()]):
+        def again(error, status=400):
+            return page(request, "login.html", status, setup=True, error=error)
+
+        if has_user():
+            return go("/login")
+        if not throttle.allowed():
+            return again("Too many attempts. Wait 30 seconds.", 429)
+        if not secrets.compare_digest(code.strip().encode(), setup_code.encode()):
+            throttle.failed()
+            return again("The setup code is wrong. The container log shows it.")
+        if len(password) < MIN_PASSWORD or not name.strip():
+            return again(f"Enter a name and a password of at least {MIN_PASSWORD} characters.")
+        hashed = hasher.hash(password)
+        with setup_lock:
+            if has_user():
+                return go("/login")
+            with store.db() as db:
+                db.execute("INSERT INTO users (name, password_hash, session_epoch) VALUES (?,?,?)",
+                           (name.strip(), hashed, new_epoch()))
+                row = db.execute("SELECT * FROM users").fetchone()
+        throttle.reset()
+        log_in(request, row)
+        return go("/")
+
+    @app.post("/login")
+    def login(request: Request, name: Annotated[str, Form()], password: Annotated[str, Form()]):
+        if not throttle.allowed(name.strip()):
+            return page(request, "login.html", 429, error="Too many attempts. Wait 30 seconds.")
+        with store.db() as db:
+            row = db.execute("SELECT * FROM users WHERE name=?", (name.strip(),)).fetchone()
+        try:
+            hasher.verify(row["password_hash"] if row else hasher.hash("-"), password)
+            good = row is not None
+        except (Argon2Error, InvalidHashError):
+            good = False
+        if not good:
+            throttle.failed(name.strip())
+            return page(request, "login.html", 401, error="Name or password is wrong.")
+        throttle.reset(name.strip())
+        return second_step(request, row)
+
+    def second_step(request, row):
+        """After the password: sign in, or ask for the one-time code first."""
+        if not row["totp"]:
+            log_in(request, row)
+            return go("/")
+        request.session.clear()
+        request.session.update(waiting=row["id"], epoch=row["session_epoch"], at=now())
+        return go("/login/code")
+
+    def waiting(request):
+        with store.db() as db:
+            row = db.execute("SELECT * FROM users WHERE id=? AND session_epoch=? AND totp IS NOT NULL",
+                             (request.session.get("waiting"), request.session.get("epoch"))).fetchone()
+        if row is None or request.session.get("at", 0) < now() - 300:
+            raise NeedLogin
+        return row
+
+    @app.get("/login/code")
+    def code_page(request: Request):
+        waiting(request)
+        return page(request, "code.html")
+
+    @app.post("/login/code")
+    def login_code(request: Request, code: Annotated[str, Form()]):
+        row = waiting(request)
+        key = f"code {row['id']}"
+        if not throttle.allowed(key):
+            return page(request, "code.html", 429, error="Too many attempts. Wait 30 seconds.")
+        if not codes.accept(store, row, code):
+            throttle.failed(key)
+            return page(request, "code.html", 401, error="This code is wrong or was already used. Wait for the next one.")
+        throttle.reset(key)
+        log_in(request, row)
+        return go("/")
+
+    def invitation(token):
+        """The open invitation or None. The database holds only a hash of the token."""
+        with store.db() as db:
+            return db.execute("SELECT i.*, u.name AS name FROM invitations i LEFT JOIN users u ON u.id=i.user_id "
+                              "WHERE i.token=? AND i.expires>?", (token_hash(token), now())).fetchone()
+
+    @app.get("/join/{token}")
+    def join_page(request: Request, token: str):
+        found = invitation(token)
+        if found is None:
+            raise HTTPException(404, "This link is no longer valid. Ask your administrator for a new one.")
+        return page(request, "join.html", name=found["name"])
+
+    @app.post("/join/{token}")
+    def join(request: Request, token: str, password: Annotated[str, Form()], name: Annotated[str, Form()] = ""):
+        found = invitation(token)
+        if found is None:
+            raise HTTPException(404, "This link is no longer valid. Ask your administrator for a new one.")
+        name = found["name"] or name.strip()[:100]
+        if len(password) < MIN_PASSWORD or not name:
+            return page(request, "join.html", 400, name=found["name"],
+                        error=f"Enter a name and a password of at least {MIN_PASSWORD} characters.")
+        hashed = hasher.hash(password)
+        with store.db() as db:
+            if not found["user_id"] and db.execute("SELECT 1 FROM users WHERE name=?", (name,)).fetchone():
+                return page(request, "join.html", 400, name=None, error="This name is taken. Choose another one.")
+            if not db.execute("DELETE FROM invitations WHERE token=?", (token_hash(token),)).rowcount:
+                raise HTTPException(404, "This link has already been used.")
+            if found["user_id"]:
+                db.execute("UPDATE users SET password_hash=?, session_epoch=? WHERE id=?", (hashed, new_epoch(), found["user_id"]))
+            else:
+                db.execute("INSERT INTO users (name, password_hash, session_epoch, role, email) VALUES (?,?,?,?,?)",
+                           (name, hashed, new_epoch(), found["role"], found["email"]))
+            row = db.execute("SELECT * FROM users WHERE name=?", (name,)).fetchone()
+        throttle.reset(name)
+        return second_step(request, row)
+
+    def account_page(request, status=200, **values):
+        return page(request, "account.html", status, smtp_on=bool(alerts.settings(store)), **values)
+
+    @app.get("/account", dependencies=signed_in)
+    def account(request: Request):
+        return account_page(request)
+
+    def password_error(me, password) -> str:
+        if not throttle.allowed(me["name"]):
+            return "Too many attempts. Wait 30 seconds."
+        try:
+            hasher.verify(me["password_hash"], password)
+        except (Argon2Error, InvalidHashError):
+            throttle.failed(me["name"])
+            return "The current password is wrong."
+        return ""
+
+    def code_setup(request, secret, name, status=200, error=""):
+        return page(request, "code.html", status, qr=codes.qr(secret, name), secret=secret, error=error)
+
+    @app.post("/account/code")
+    def start_code(request: Request, password: Annotated[str, Form()], me=Depends(user)):
+        if error := password_error(me, password):
+            return account_page(request, 400, error=error)
+        if me["totp"]:
+            return go("/account")
+        secret = codes.new_secret()
+        with store.db() as db:
+            db.execute("UPDATE users SET totp_new=? WHERE id=?", (store.encrypt({"secret": secret}), me["id"]))
+        return code_setup(request, secret, me["name"])
+
+    @app.post("/account/code/confirm")
+    def confirm_code(request: Request, code: Annotated[str, Form()], me=Depends(user)):
+        if not me["totp_new"] or me["totp"]:
+            return go("/account")
+        secret = store.decrypt(me["totp_new"])["secret"]
+        step = codes.match(secret, code, 0)
+        if not step:
+            return code_setup(request, secret, me["name"], 400, "This code does not fit. Check that the clocks of the phone and the server are right.")
+        recovery = codes.new_recovery()
+        with store.db() as db:
+            db.execute("UPDATE users SET totp=totp_new, totp_new=NULL, totp_used=?, recovery=?, session_epoch=? WHERE id=?",
+                       (step, json.dumps([codes.digest(c) for c in recovery]), new_epoch(), me["id"]))
+            row = db.execute("SELECT * FROM users WHERE id=?", (me["id"],)).fetchone()
+        log_in(request, row)  # every other session of this person ends
+        return page(request, "code.html", recovery=recovery)
+
+    @app.post("/account/code/off")
+    def stop_code(request: Request, password: Annotated[str, Form()], me=Depends(user)):
+        if error := password_error(me, password):
+            return account_page(request, 400, error=error)
+        no_codes(me["id"])
+        return go("/account")
+
+    def no_codes(user_id):
+        with store.db() as db:
+            db.execute("UPDATE users SET totp=NULL, totp_new=NULL, recovery=NULL WHERE id=?", (user_id,))
+
+    @app.post("/account/password")
+    def change_password(request: Request, old: Annotated[str, Form()], new: Annotated[str, Form()], me=Depends(user)):
+        error = password_error(me, old)
+        if not error and len(new) < MIN_PASSWORD:
+            error = f"The new password needs at least {MIN_PASSWORD} characters."
+        if error:
+            return account_page(request, 400, error=error)
+        with store.db() as db:
+            db.execute("UPDATE users SET password_hash=?, session_epoch=? WHERE id=?", (hasher.hash(new), new_epoch(), me["id"]))
+            row = db.execute("SELECT * FROM users WHERE id=?", (me["id"],)).fetchone()
+        log_in(request, row)  # every other session of this person ends
+        return account_page(request, done="The password was changed.")
+
+    @app.post("/account/alerts")
+    def my_alerts(on: Annotated[str, Form()] = "", me=Depends(user)):
+        with store.db() as db:
+            db.execute("UPDATE users SET alerts=? WHERE id=?", (int(on == "yes" and bool(me["email"])), me["id"]))
+        return go("/account")
+
+    @app.post("/logout", dependencies=signed_in)
+    def logout(request: Request):
+        with store.db() as db:
+            db.execute("UPDATE users SET session_epoch=? WHERE id=?", (new_epoch(), request.session["user"]))
+        request.session.clear()
+        return go("/login")
+
+    # --- overview ------------------------------------------------------------------------
+
+    @app.get("/")
+    def overview(request: Request, me=Depends(user)):
+        since = now() - 30 * 86400
+        with store.db() as db:
+            mailboxes = db.execute("SELECT * FROM mailboxes ORDER BY name").fetchall()
+            domains = db.execute(
+                "SELECT d.*, count(DISTINCT r.id) AS reports, coalesce(sum(x.count),0) AS mails, "
+                "coalesce(sum(CASE WHEN x.dkim_aligned OR x.spf_aligned THEN x.count END),0) AS passed, "
+                "(SELECT max(end) FROM reports WHERE domain=d.name) AS latest "
+                "FROM domains d LEFT JOIN reports r ON r.domain=d.name AND r.end>=? "
+                "LEFT JOIN records x ON x.report=r.id GROUP BY d.name ORDER BY d.name", (since,)).fetchall()
+            unclaimed = db.execute(
+                "SELECT domain, count(*) AS n, min(received) AS first, max(received) AS last "
+                "FROM messages WHERE status='unclaimed' GROUP BY domain ORDER BY n DESC LIMIT 200").fetchall()
+            states = {r["domain"]: state(r) for r in db.execute("SELECT * FROM domain_state")}
+            # With max(), SQLite takes the other columns from the same row.
+            changed = {r["domain"]: dict(r) for r in db.execute("SELECT domain, max(at) AS at, outcome FROM dns_changes GROUP BY domain")}
+            findings = db.execute(f"SELECT * FROM findings WHERE severity IN ('critical','high') ORDER BY {ORDER}").fetchall()
+            mine = claims.allowed(db, me)
+            waiting = db.execute("SELECT c.*, u.name AS person FROM claims c JOIN users u ON u.id=c.user_id "
+                                 "WHERE c.proven_at IS NULL AND (? OR c.user_id=?) ORDER BY c.created_at",
+                                 (mine is None, me["id"])).fetchall()
+        system = alerts.system_items(store)
+        lost = any(i["key"].startswith("mailbox-lost") for i in system)
+        if mine is not None:
+            domains, findings = [d for d in domains if d["name"] in mine], [f for f in findings if f["domain"] in mine]
+            mailboxes, unclaimed, system = [], [], []
+        return page(request, "overview.html", mailboxes=mailboxes, domains=domains, unclaimed=unclaimed, states=states,
+                    changed=changed, findings=findings[:10], more=len(findings[10:]), system=system, lost=lost, waiting=waiting,
+                    alert_error=json.loads(store.setting("alert_error") or "null"),
+                    refresh=any(m["progress"] for m in mailboxes) or any(d["name"] not in states or not
+                                                                         states[d["name"]]["checked_at"] for d in domains))
+
+    # --- mailboxes -----------------------------------------------------------------------
+
+    def mailbox(mailbox_id):
+        with store.db() as db:
+            row = db.execute("SELECT * FROM mailboxes WHERE id=?", (mailbox_id,)).fetchone()
+        if row is None:
+            raise HTTPException(404, "This mailbox connection does not exist.")
+        return row
+
+    def certificate():
+        """One key pair waits for the next Exchange Online connection, so the app can be prepared first."""
+        blob = store.setting("next_certificate")
+        if blob is None:
+            store.set_setting("next_certificate", store.encrypt(new_certificate()).decode())
+            blob = store.setting("next_certificate")
+        return store.decrypt(blob.encode())
+
+    def public(cert):
+        return {k: cert[k] for k in ("certificate", "expires", "thumbprint")}
+
+    def form_page(request, kind, values, row=None, error=None):
+        cert = None
+        if kind == "graph":
+            cert = public(store.decrypt(row["secret"]) if row else certificate())
+        return page(request, "mailbox_form.html", 400 if error else 200, kind=kind, v=values, row=row,
+                    error=error, cert=cert)
+
+    @app.get("/mailboxes/new", dependencies=admin_only)
+    def new_mailbox(request: Request, kind: str = ""):
+        if kind not in KINDS:
+            return page(request, "mailbox_kind.html")
+        return form_page(request, kind, {})
+
+    @app.get("/mailboxes/certificate.cer", dependencies=admin_only)
+    def next_certificate():
+        return cert_file(certificate())
+
+    @app.get("/mailboxes/{mailbox_id}/certificate.cer", dependencies=admin_only)
+    def mailbox_certificate(mailbox_id: int):
+        row = mailbox(mailbox_id)
+        if row["kind"] != "graph":
+            raise HTTPException(404, "This connection has no certificate.")
+        return cert_file(store.decrypt(row["secret"]))
+
+    def cert_file(cert):
+        return Response(cert["certificate"], media_type="application/x-x509-ca-cert",
+                        headers={"Content-Disposition": 'attachment; filename="aegis.cer"'})
+
+    async def read_form(request: Request):
+        return dict(await request.form())
+
+    @app.post("/mailboxes", dependencies=admin_only)
+    def create_mailbox(request: Request, form: Annotated[dict, Depends(read_form)]):
+        kind = form.get("kind")
+        if kind not in KINDS:
+            raise HTTPException(400, "Unknown kind of mailbox.")
+        try:
+            config = clean_config(kind, form)
+            if kind != "graph" and not form.get("password"):
+                raise ValueError("Please enter the password.")
+        except ValueError as e:
+            return form_page(request, kind, form, error=str(e))
+        secret = certificate() if kind == "graph" else {"password": form["password"]}
+        name = str(form.get("name", "")).strip()[:100] or config.get("mailbox") or config["username"]
+        with store.db() as db:
+            new_id = db.execute("INSERT INTO mailboxes (name, kind, config, secret) VALUES (?,?,?,?)",
+                                (name, kind, json.dumps(config), store.encrypt(secret))).lastrowid
+            if kind == "graph":
+                db.execute("DELETE FROM settings WHERE key='next_certificate'")
+        return go(f"/mailboxes/{new_id}")
+
+    @app.get("/mailboxes/{mailbox_id}/edit", dependencies=admin_only)
+    def edit_mailbox(request: Request, mailbox_id: int):
+        row = mailbox(mailbox_id)
+        return form_page(request, row["kind"], {**json.loads(row["config"]), "name": row["name"]}, row)
+
+    @app.post("/mailboxes/{mailbox_id}/edit", dependencies=admin_only)
+    def save_mailbox(request: Request, mailbox_id: int, form: Annotated[dict, Depends(read_form)]):
+        row = mailbox(mailbox_id)
+        old = json.loads(row["config"])
+        try:
+            config = clean_config(row["kind"], form)
+            secret = store.decrypt(row["secret"])
+            if row["kind"] != "graph":
+                if form.get("password"):
+                    secret = {"password": form["password"]}
+                elif config["server"] != old["server"]:
+                    raise ValueError("The server changed. Please enter the password again.")
+        except ValueError as e:
+            return form_page(request, row["kind"], form, row, str(e))
+        name = str(form.get("name", "")).strip()[:100] or row["name"]
+        with store.db() as db:
+            db.execute("UPDATE mailboxes SET name=?, config=?, secret=?, enabled=0, trusted=0, test_result=NULL, last_error=NULL, "
+                       "full_scan_at=NULL, scan_request=scan_request+1 WHERE id=?",
+                       (name, json.dumps(config), store.encrypt(secret), mailbox_id))
+        return go(f"/mailboxes/{mailbox_id}")
+
+    @app.get("/mailboxes/{mailbox_id}", dependencies=admin_only)
+    def show_mailbox(request: Request, mailbox_id: int):
+        row = mailbox(mailbox_id)
+        config = json.loads(row["config"])
+        secret = store.decrypt(row["secret"])
+        with store.db() as db:
+            reporters = db.execute("SELECT org, count(*) AS n FROM reports WHERE mailbox_id=? AND end>=? GROUP BY org ORDER BY n DESC, org LIMIT 50",
+                                   (mailbox_id, now() - 30 * 86400)).fetchall()
+        return page(request, "mailbox.html", m=row, reporters=reporters, c=config, script=script(row["kind"], config),
+                    cert=public(secret) if row["kind"] == "graph" else None, stats=stats(mailbox_id),
+                    refresh=bool(row["progress"]))
+
+    def stats(mailbox_id):
+        with store.db() as db:
+            return {
+                "status": {r[0]: r[1] for r in db.execute(
+                    "SELECT status, count(*) FROM messages WHERE mailbox_id=? GROUP BY status", (mailbox_id,))},
+                "auth": {r[0]: r[1] for r in db.execute(
+                    "SELECT auth, count(*) FROM messages WHERE mailbox_id=? AND auth IS NOT NULL AND status!='ignored' "
+                    "GROUP BY auth", (mailbox_id,))},
+                "errors": [dict(r) for r in db.execute(
+                    "SELECT detail, count(*) AS n, max(received) AS last FROM messages WHERE mailbox_id=? AND detail IS NOT NULL "
+                    "GROUP BY detail ORDER BY n DESC LIMIT 20", (mailbox_id,))],
+                "oldest": db.execute("SELECT min(received) FROM messages WHERE mailbox_id=? AND status!='ignored'",
+                                     (mailbox_id,)).fetchone()[0],
+            }
+
+    @app.post("/mailboxes/{mailbox_id}/test", dependencies=admin_only)
+    def test_mailbox(mailbox_id: int):
+        mailbox(mailbox_id)
+        if sync.run_test(store, mailbox_id):
+            syncer.request(mailbox_id)
+        return go(f"/mailboxes/{mailbox_id}")
+
+    @app.post("/mailboxes/{mailbox_id}/trust", dependencies=admin_only)
+    def trust_mailbox(mailbox_id: int, trusted: Annotated[str, Form()] = ""):
+        with store.db() as db:
+            db.execute("UPDATE mailboxes SET trusted=? WHERE id=?", (int(trusted == "yes"), mailbox_id))
+        return go(f"/mailboxes/{mailbox_id}")
+
+    @app.post("/mailboxes/{mailbox_id}/read", dependencies=admin_only)
+    def read_mailbox(mailbox_id: int):
+        if mailbox(mailbox_id)["enabled"]:
+            syncer.request(mailbox_id)
+        return go(f"/mailboxes/{mailbox_id}")
+
+    @app.post("/mailboxes/{mailbox_id}/delete", dependencies=admin_only)
+    def delete_mailbox(mailbox_id: int, confirm: Annotated[str, Form()] = ""):
+        mailbox(mailbox_id)
+        if confirm != "yes":
+            raise HTTPException(400, "Tick the box to confirm the removal.")
+        with store.db() as db:
+            db.execute("DELETE FROM mailboxes WHERE id=?", (mailbox_id,))
+        return go("/")
+
+    @app.get("/mailboxes/{mailbox_id}/result.txt", dependencies=admin_only)
+    def result(mailbox_id: int):
+        """A test result that can be passed on: no names, addresses, servers or credentials."""
+        row = mailbox(mailbox_id)
+        config = json.loads(row["config"])
+        s = stats(mailbox_id)
+        lines = [f"AEGIS {__version__} test result", f"Kind: {row['kind']}", f"Tested: {_time(row['tested_at'])}",
+                 f"Folder: {'inbox' if not config['folder'] else 'other than the inbox'}"]
+        if row["kind"] == "ews":
+            lines.append(f"Sign-in method: {config['auth']}, own certificate supplied: {'yes' if config['ca'] else 'no'}")
+        lines.append("")
+        for step in json.loads(row["test_result"] or "[]"):
+            state = {True: "OK", False: "FAILED", None: "NOTE"}[step["ok"]]
+            lines.append(f"{state:7}{step['step']}: {step['text']}" + (f" [{step['detail']}]" if step["detail"] else ""))
+        lines += ["", f"Last complete read: {_time(row['last_ok'])}", f"Whole window read: {_time(row['full_scan_at'])}",
+                  f"Oldest report mail: {_time(s['oldest'])}",
+                  "Messages: " + (", ".join(f"{k} {v}" for k, v in s["status"].items()) or "none"),
+                  "DMARC result in the mail header: " + (", ".join(f"{k} {v}" for k, v in s["auth"].items()) or "none read")]
+        if row["last_error"]:
+            e = json.loads(row["last_error"])
+            lines.append(f"Last error: {e['step']}: {e['text']} [{e['detail']}]")
+        lines += [f"Unreadable: {e['n']} x {e['detail']}" for e in s["errors"]]
+        with store.db() as db:
+            private = [r[0] for r in db.execute("SELECT name FROM domains UNION SELECT domain FROM messages WHERE domain IS NOT NULL")]
+        private += [config.get(k, "") for k in ("server", "mailbox", "control_mailbox", "username", "folder",
+                                                "tenant_id", "app_id", "object_id")]
+        private += config.get("username", "").split("\\") + [p for p in config["folder"].split("/")]
+        text = "\n".join(lines) + "\n"
+        text = ADDRESS.sub("<address>", text)
+        for word in sorted({p for p in private if len(p) > 2}, key=len, reverse=True):
+            text = re.sub(rf"(?<!\w){re.escape(word)}(?!\w)", "<hidden>", text, flags=re.I)
+        return PlainTextResponse(text)
+
+    # --- domains -------------------------------------------------------------------------
+
+    @app.post("/domains")
+    def add_domain(name: Annotated[str, Form()], me=Depends(user)):
+        try:
+            name = clean_domain(name)
+            if me["role"] != "admin":
+                with store.db() as db:
+                    if name in claims.allowed(db, me):
+                        return go(f"/domains/{name}")
+                claims.start(store, me["id"], name)
+                monitor.wake()
+                return go(f"/claims/{name}")
+        except ValueError as e:
+            raise HTTPException(400, str(e)) from e
+        sync.add_domain(store, name)
+        monitor.request(name)
+        read_all()
+        return go(f"/domains/{name}")
+
+    @app.get("/claims/{name}")
+    def show_claim(request: Request, name: str, looked: str = "", me=Depends(user)):
+        with store.db() as db:
+            row = db.execute("SELECT * FROM claims WHERE user_id=? AND domain=?", (me["id"], name)).fetchone()
+        if row is None:
+            raise HTTPException(404, "This domain is not waiting for proof.")
+        if row["proven_at"]:
+            return go(f"/domains/{name}")
+        preview = json.loads(row["preview"] or "null")
+        if preview and preview.get("findings"):
+            preview["findings"].sort(key=lambda f: ("critical", "high", "medium", "info").index(f["severity"]))
+        return page(request, "claim.html", c=row, record=f'{claims.label(name)}. TXT "{claims.value(row["code"])}"',
+                    preview=preview, looked=looked if looked in ("missing", "unknown") else "",
+                    refresh=row["preview"] is None)
+
+    @app.post("/claims/{name}/check")
+    def check_claim(name: str, me=Depends(user)):
+        outcome = claims.look(store, monitor.make_dns(), me["id"], name)
+        if outcome != "proven":
+            return go(f"/claims/{name}?looked={outcome}")
+        monitor.request(name)
+        read_all()
+        return go(f"/domains/{name}")
+
+    @app.post("/claims/{name}/remove")
+    def remove_claim(name: str, me=Depends(user)):
+        """Give up a domain that waits for proof, or leave one. Its data stays for the others."""
+        with store.db() as db:
+            db.execute("DELETE FROM claims WHERE user_id=? AND domain=?", (me["id"], name))
+        return go("/")
+
+    @app.post("/claims/{name}/decide", dependencies=admin_only)
+    def decide_claim(name: str, person: Annotated[int, Form()], decision: Annotated[str, Form()]):
+        if decision == "approve" and claims.grant(store, person, name, "administrator"):
+            monitor.request(name)
+            read_all()
+        elif decision == "refuse":
+            with store.db() as db:
+                db.execute("DELETE FROM claims WHERE user_id=? AND domain=? AND proven_at IS NULL", (person, name))
+        elif decision == "revoke":
+            with store.db() as db:
+                db.execute("DELETE FROM claims WHERE user_id=? AND domain=?", (person, name))
+            return go(f"/domains/{name}")
+        return go("/")
+
+    def domain(name, me):
+        """The domain, if this person may see it. Others get the same answer as for an unknown name."""
+        with store.db() as db:
+            row = db.execute("SELECT * FROM domains WHERE name=?", (name,)).fetchone()
+            mine = claims.allowed(db, me)
+        if row is None or mine is not None and name not in mine:
+            raise HTTPException(404, "This domain has not been added.")
+        return row
+
+    @app.get("/domains/{name}")
+    def show_domain(request: Request, name: str, me=Depends(user)):
+        row = domain(name, me)
+        with store.db() as db:
+            reports = db.execute(
+                "SELECT r.*, sum(x.count) AS mails, "
+                "sum(CASE WHEN x.dkim_aligned OR x.spf_aligned THEN x.count ELSE 0 END) AS passed "
+                "FROM reports r LEFT JOIN records x ON x.report=r.id WHERE r.domain=? "
+                "GROUP BY r.id ORDER BY r.end DESC LIMIT 50", (name,)).fetchall()
+            total = db.execute("SELECT count(*) AS n, min(begin) AS first FROM reports WHERE domain=?", (name,)).fetchone()
+            current = db.execute("SELECT * FROM domain_state WHERE domain=?", (name,)).fetchone()
+            findings = db.execute(f"SELECT * FROM findings WHERE domain=? ORDER BY {ORDER}", (name,)).fetchall()
+            records = db.execute("SELECT * FROM dns_records WHERE domain=? AND kind!='CNAME'", (name,)).fetchall()
+            changes = db.execute("SELECT * FROM dns_changes WHERE domain=? ORDER BY at DESC, id DESC LIMIT 50", (name,)).fetchall()
+            extra = [r[0] for r in db.execute("SELECT name FROM extra_names WHERE domain=? ORDER BY name", (name,))]
+            members = db.execute("SELECT u.id, u.name, c.how FROM claims c JOIN users u ON u.id=c.user_id WHERE c.domain=? "
+                                 "AND c.proven_at IS NOT NULL ORDER BY u.name", (name,)).fetchall()
+        kinds = ("DMARC", "SPF", "DKIM", "MX", "NS", "DS", "CAA", "MTA-STS", "TLS-RPT")
+        records = sorted(records, key=lambda r: (kinds.index(r["kind"]), r["name"]))
+        current = state(current) if current else None
+        with store.db() as db:
+            found = senders.groups(db, name, current["facts"].get("in_spf", ()) if current else ())
+            graph = chart.daily(db, name, now())
+            step = senders.advice(db, name, current, found) if current and current["checked_at"] else None
+        return page(request, "domain.html", d=row, state=current, findings=findings, records=records, changes=changes,
+                    extra=extra, members=members, senders=found, step=step, choices=senders.DECISIONS,
+                    points=explain.points(current, findings, records), chart=graph, reports=reports, total=total,
+                    refresh=not current or not current["checked_at"])
+
+    @app.post("/domains/{name}/check")
+    def recheck(name: str, me=Depends(user)):
+        domain(name, me)
+        monitor.request(name)
+        return go(f"/domains/{name}")
+
+    trying = threading.BoundedSemaphore(2)
+
+    def try_page(request, row, kind, name, value, status=200, **values):
+        with store.db() as db:
+            records = trial.choices(db.execute("SELECT * FROM dns_records WHERE domain=?", (row["name"],)).fetchall(), row["name"])
+        records.sort(key=lambda r: (trial.KINDS.index(r["kind"]), r["name"]))
+        chosen = next((r for r in records if r["kind"] == kind and r["name"] == name), None)
+        if chosen is None:
+            raise HTTPException(404, "AEGIS does not know this record yet. Check DNS first.")
+        if value is None:
+            value = "\n".join(json.loads(chosen["value"] or "[]"))
+        return page(request, "try.html", status, d=row, records=records, kind=kind, name=name, value=value,
+                    effects=trial.EFFECT, names=senders.DECISIONS, **values)
+
+    @app.get("/domains/{domain_name}/try")
+    def try_form(request: Request, domain_name: str, kind: str = "DMARC", name: str = "", value: str | None = None, me=Depends(user)):
+        row = domain(domain_name, me)
+        return try_page(request, row, kind, name or f"_dmarc.{domain_name}", value)
+
+    @app.post("/domains/{domain_name}/try")
+    def try_change(request: Request, domain_name: str, kind: Annotated[str, Form()] = "", name: Annotated[str, Form()] = "",
+                   value: Annotated[str, Form()] = "", me=Depends(user)):
+        row = domain(domain_name, me)
+        with store.db() as db:
+            if kind not in trial.KINDS or not db.execute("SELECT 1 FROM dns_records WHERE domain=? AND kind=? AND name=?",
+                                                         (domain_name, kind, name)).fetchone():
+                raise HTTPException(404, "AEGIS does not know this record yet. Check DNS first.")
+        if not trying.acquire(blocking=False):
+            return try_page(request, row, kind, name, value, 429, error="Two other changes are being tried. Wait a moment.")
+        try:
+            values, dns = trial.clean(kind, value), monitor.make_dns()
+            result = trial.run(store, dns, lambda d: monitor.rdap.ask(dns, d), domain_name, kind, name, values)
+        except ValueError as e:
+            return try_page(request, row, kind, name, value, 400, error=str(e))
+        finally:
+            trying.release()
+        return try_page(request, row, kind, name, value, result=result, values=values)
+
+    @app.post("/domains/{name}/senders")
+    def decide_sender(name: str, sender: Annotated[str, Form()], decision: Annotated[str, Form()], me=Depends(user)):
+        domain(name, me)
+        with store.db() as db:
+            if decision in senders.DECISIONS and any(g["sender"] == sender for g in senders.groups(db, name)):
+                db.execute("INSERT OR REPLACE INTO decisions VALUES (?,?,?,?,?)", (name, sender, decision, me["name"], now()))
+            elif decision == "undo":
+                db.execute("DELETE FROM decisions WHERE domain=? AND sender=?", (name, sender))
+            else:
+                raise HTTPException(400, "This sender or choice does not exist.")
+        return go(f"/domains/{name}#senders")
+
+    @app.post("/domains/{name}/names")
+    def save_names(name: str, names: Annotated[str, Form()] = "", me=Depends(user)):
+        domain(name, me)
+        try:
+            wanted = {clean_domain(n) for n in names.split()}
+        except ValueError as e:
+            raise HTTPException(400, "One of the names is not valid.") from e
+        if len(wanted) > checks.MAX_NAMES // 2:
+            raise HTTPException(400, f"Enter at most {checks.MAX_NAMES // 2} names.")
+        if outside := [n for n in wanted if not valid_extra(n, name)]:
+            raise HTTPException(400, f"{outside[0]} is not below {name}.")
+        with store.db() as db:
+            db.execute("DELETE FROM extra_names WHERE domain=?", (name,))
+            db.executemany("INSERT INTO extra_names VALUES (?,?)", [(name, n) for n in wanted])
+        monitor.request(name)
+        return go(f"/domains/{name}")
+
+    @app.post("/domains/{name}/delete")
+    def delete_domain(name: str, confirm: Annotated[str, Form()] = "", me=Depends(admin)):
+        domain(name, me)
+        if confirm != "yes":
+            raise HTTPException(400, "Tick the box to confirm the removal.")
+        sync.remove_domain(store, name)
+        return go("/")
+
+    # --- users ---------------------------------------------------------------------------
+
+    def users_page(request, status=200, **values):
+        with store.db() as db:
+            users = db.execute("SELECT u.*, (SELECT count(*) FROM claims c WHERE c.user_id=u.id AND c.proven_at IS NOT NULL) AS domains "
+                               "FROM users u ORDER BY u.name").fetchall()
+            invited = db.execute("SELECT rowid AS id, * FROM invitations WHERE expires>? AND user_id IS NULL ORDER BY expires",
+                                 (now(),)).fetchall()
+        return page(request, "users.html", status, users=users, invited=invited, **values)
+
+    def new_link(request, email, role, user_id=None):
+        token = secrets.token_urlsafe(32)
+        with store.db() as db:
+            db.execute("DELETE FROM invitations WHERE expires<=? OR (user_id IS NOT NULL AND user_id=?)", (now(), user_id))
+            db.execute("INSERT INTO invitations VALUES (?,?,?,?,?)", (token_hash(token), email, role, now() + 7 * 86400, user_id))
+        scheme = "https" if https else request.url.scheme
+        return f"{scheme}://{request.headers['host']}/join/{token}"
+
+    @app.get("/users", dependencies=admin_only)
+    def list_users(request: Request):
+        return users_page(request)
+
+    @app.post("/users/invite", dependencies=admin_only)
+    def invite(request: Request, email: Annotated[str, Form()], role: Annotated[str, Form()] = "user"):
+        email = email.strip()
+        if not ADDRESS.fullmatch(email) or role not in ("user", "admin"):
+            return users_page(request, 400, error="Enter a valid email address.")
+        return users_page(request, link=new_link(request, email, role), link_for=email)
+
+    @app.post("/users/invitations/{invitation_id}/remove", dependencies=admin_only)
+    def withdraw(invitation_id: int):
+        with store.db() as db:
+            db.execute("DELETE FROM invitations WHERE rowid=? AND user_id IS NULL", (invitation_id,))
+        return go("/users")
+
+    def person(user_id):
+        with store.db() as db:
+            row = db.execute("SELECT * FROM users WHERE id=?", (user_id,)).fetchone()
+        if row is None:
+            raise HTTPException(404, "This user does not exist.")
+        return row
+
+    @app.post("/users/{user_id}/password", dependencies=admin_only)
+    def password_link(request: Request, user_id: int):
+        row = person(user_id)
+        return users_page(request, link=new_link(request, row["email"], row["role"], user_id), link_for=row["name"], renew=True)
+
+    @app.post("/users/{user_id}/code", dependencies=admin_only)
+    def remove_code(user_id: int):
+        """For somebody who lost the phone and the recovery codes."""
+        no_codes(person(user_id)["id"])
+        return go("/users")
+
+    @app.post("/users/{user_id}/delete")
+    def delete_user(user_id: int, confirm: Annotated[str, Form()] = "", me=Depends(admin)):
+        row = person(user_id)
+        if user_id == me["id"]:
+            raise HTTPException(400, "You cannot remove your own account.")
+        if confirm != "yes":
+            raise HTTPException(400, "Tick the box to confirm the removal.")
+        with store.db() as db:
+            db.execute("DELETE FROM users WHERE id=?", (user_id,))
+            db.execute("DELETE FROM alerts_sent WHERE recipient=? AND NOT EXISTS (SELECT 1 FROM users WHERE email=?)",
+                       (row["email"], row["email"]))
+        return go("/users")
+
+    # --- settings ------------------------------------------------------------------------
+
+    def settings_page(request, status=200, **values):
+        smtp = alerts.settings(store) or {"port": "587", "security": "starttls"}
+        values = {"servers": " ".join(json.loads(store.setting("dns_servers", "[]"))), "smtp": smtp,
+                  "alerts_on": bool(alerts.settings(store)), "alert_error": json.loads(store.setting("alert_error") or "null"), **values}
+        values["smtp"] = {k: v for k, v in values["smtp"].items() if k != "password"}
+        return page(request, "settings.html", status, **values)
+
+    @app.get("/settings", dependencies=admin_only)
+    def settings(request: Request):
+        return settings_page(request)
+
+    @app.post("/settings", dependencies=admin_only)
+    def save_settings(request: Request, servers: Annotated[str, Form()] = ""):
+        try:
+            found = [str(ipaddress.ip_address(s)) for s in servers.replace(",", " ").split()]
+            if len(found) > 4:
+                raise ValueError
+        except ValueError:
+            return settings_page(request, 400, servers=servers, error="Enter up to four IP addresses.")
+        store.set_setting("dns_servers", json.dumps(found))
+        monitor.request()
+        return go("/")
+
+    @app.post("/settings/alerts", dependencies=admin_only)
+    def save_alerts(request: Request, form: Annotated[dict, Depends(read_form)]):
+        """The settings are kept only if a test mail was accepted."""
+        config = {f: str(form.get(f, "")).strip() for f in
+                  ("server", "port", "security", "username", "sender", "recipient", "url", "ca", "any_name")}
+        old = alerts.settings(store) or {}
+        try:
+            clean_smtp(config)
+            config["password"] = str(form.get("password", ""))
+            if config["username"] and not config["password"]:
+                if any(config[k] != old.get(k) for k in ("server", "username")):
+                    raise ValueError("Please enter the password.")
+                config["password"] = old["password"]
+            alerts.send(config, config["recipient"], "AEGIS: test message",
+                        "Alerts work. AEGIS now sends one message with all open critical and high problems, "
+                        "and then only when something changes.\n")
+        except ValueError as e:
+            return settings_page(request, 400, smtp=config, error=str(e))
+        except StepError as e:
+            return settings_page(request, 400, smtp=config, error=e.advice, detail=e.detail)
+        alerts.save(store, config)
+        return go("/settings")
+
+    @app.post("/settings/alerts/off", dependencies=admin_only)
+    def alerts_off():
+        alerts.save(store, None)
+        with store.db() as db:
+            db.execute("DELETE FROM alerts_sent")
+        return go("/settings")
+
+    return app
+
+
+def script(kind, c) -> str:
+    """The PowerShell the administrator runs once. Every value is quoted."""
+    if kind == "graph":
+        return "\n".join((
+            "# Exchange Online PowerShell, as Exchange administrator",
+            "Connect-ExchangeOnline",
+            f"$mailbox = {ps(c['mailbox'])}",
+            f"$appId = {ps(c['app_id'])}",
+            "$filter = \"PrimarySmtpAddress -eq '$mailbox'\"",
+            "",
+            "# This must list exactly one mailbox. If not, stop here.",
+            "Get-Recipient -RecipientPreviewFilter $filter",
+            "",
+            f"New-ServicePrincipal -AppId $appId -ObjectId {ps(c['object_id'])} -DisplayName 'AEGIS'",
+            "New-ManagementScope -Name 'AEGIS mailbox' -RecipientRestrictionFilter $filter",
+            "New-ManagementRoleAssignment -Name 'AEGIS Mail.Read' -App $appId -Role 'Application Mail.Read' "
+            "-CustomResourceScope 'AEGIS mailbox'",
+            "",
+            "# InScope must be True for the first and False for the second mailbox.",
+            "Test-ServicePrincipalAuthorization -Identity $appId -Resource $mailbox",
+            f"Test-ServicePrincipalAuthorization -Identity $appId -Resource {ps(c['control_mailbox'])}",
+        ))
+    if kind == "ews":
+        from .connectors.base import split_folder
+
+        from_top, parts = split_folder(c["folder"])
+        lines = ["# Exchange Management Shell on the local server", f"$mailbox = {ps(c['mailbox'])}",
+                 f"$account = {ps(c['username'])}", ""]
+        if from_top:
+            lines.append(f"$folder = {ps(chr(92) + chr(92).join(parts))}")
+        else:
+            lines += ["# The inbox has a different name in other languages, for example Posteingang.",
+                      "$inbox = (Get-MailboxFolderStatistics $mailbox -FolderScope Inbox | "
+                      "Where-Object FolderType -eq 'Inbox').Name",
+                      "$folder = '\\' + $inbox" + (f" + {ps(chr(92) + chr(92).join(parts))}" if parts else "")]
+        lines += ["", 'Add-MailboxFolderPermission -Identity "${mailbox}:$folder" -User $account -AccessRights Reviewer']
+        if len(parts) > (1 if from_top else 0):
+            lines += ["", "# Folders above the report folder only need to be visible.",
+                      "$parent = $folder",
+                      "while (($parent = $parent.Substring(0, $parent.LastIndexOf('\\'))) -ne '') {",
+                      '  Add-MailboxFolderPermission -Identity "${mailbox}:$parent" -User $account -AccessRights FolderVisible',
+                      "}"]
+        if from_top:
+            lines.append('Add-MailboxFolderPermission -Identity "${mailbox}:\\" -User $account -AccessRights FolderVisible')
+        lines += ["", "# Check the result", 'Get-MailboxFolderPermission -Identity "${mailbox}:$folder" -User $account']
+        return "\n".join(lines)
+    return ""
