@@ -66,12 +66,23 @@ CREATE TABLE IF NOT EXISTS findings (
 CREATE TABLE IF NOT EXISTS alerts_sent (
   recipient TEXT NOT NULL, domain TEXT NOT NULL, key TEXT NOT NULL, level INTEGER NOT NULL,
   title TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (recipient, domain, key));
+CREATE TABLE IF NOT EXISTS invitations (
+  token TEXT PRIMARY KEY,                   -- SHA-256 of the token in the link
+  email TEXT NOT NULL, role TEXT NOT NULL, expires INTEGER NOT NULL,
+  user_id INTEGER REFERENCES users(id) ON DELETE CASCADE);  -- set when the link only renews a password
+CREATE TABLE IF NOT EXISTS claims (
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, domain TEXT NOT NULL,
+  code TEXT NOT NULL, created_at INTEGER NOT NULL, looked_at INTEGER,
+  proven_at INTEGER, how TEXT, preview TEXT, PRIMARY KEY (user_id, domain));
 """
 
 # Columns added after the first version of their table: (table, column, definition)
 ADDED = (
     ("findings", "seen", "INTEGER NOT NULL DEFAULT 0"),  # last check that really found it
     ("dns_changes", "outcome", "TEXT"),  # result of the 14-day watch
+    ("users", "role", "TEXT NOT NULL DEFAULT 'admin'"),  # admin or user; the first account was always the administrator
+    ("users", "email", "TEXT NOT NULL DEFAULT ''"),
+    ("users", "alerts", "INTEGER NOT NULL DEFAULT 0"),
 )
 
 

@@ -2,7 +2,7 @@
 
 AEGIS is a self-hosted DMARC and DNS security monitor.
 
-**Version 0.3.0 is a test version.** It reads DMARC reports from existing mailboxes without changing them, checks the DNS of your domains every hour and shows what to fix. It compares the reports for 14 days after each change and can send alerts by email. Several users follow in a later step.
+**Version 0.4.0 is a test version.** It reads DMARC reports from existing mailboxes without changing them, checks the DNS of your domains every hour and shows what to fix. It compares the reports for 14 days after each change and can send alerts by email. Other people can add their own domains after they prove control of them.
 
 ## Start
 
@@ -59,6 +59,17 @@ After a change of DMARC, SPF or DKIM, AEGIS compares the reports before and afte
 ## Email alerts
 
 Enter your mail server under **Settings**. AEGIS sends a test message and saves the settings only if the server accepts it. The first message lists all open critical and high problems. After that, AEGIS writes only when a problem is new, gets worse or is resolved, when a mailbox can no longer be read, and before the Entra certificate expires.
+
+## Users
+
+Create an invitation link under **Users** and send it to the person yourself. It works once, for 7 days.
+
+- A **user** adds domains and sees only those. Before AEGIS shows any report, the person publishes a TXT record `_aegis.<domain>` with a personal code, or you approve the domain on the overview.
+- An **administrator** sees and changes everything, including mailboxes and settings.
+- Every person can turn on alerts about their own domains under **Account**.
+- AEGIS does not repeat the proof. When a domain changes hands, end the access on the page of the domain.
+
+AEGIS listens only on the machine itself. For other people, put a reverse proxy with HTTPS in front of it, let it pass on the `Host` header unchanged, and set `AEGIS_HTTPS=1`. Never open port 8080 to the network without HTTPS, because passwords would be readable.
 
 ## What AEGIS reads and keeps
 

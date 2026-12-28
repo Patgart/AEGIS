@@ -9,7 +9,7 @@ import time
 from email.message import EmailMessage
 from email.utils import formatdate, make_msgid
 
-from . import net
+from . import claims, net
 from .connectors.base import StepError
 from .store import now
 
@@ -96,7 +96,14 @@ def domain_items(db) -> list[dict]:
 
 def recipients(store, config) -> dict:
     """address -> None for everything, or the set of domains this person may see"""
-    return {config["recipient"]: None}
+    found = {}
+    with store.db() as db:
+        for user in db.execute("SELECT * FROM users WHERE alerts=1 AND email!=''").fetchall():
+            mine = claims.allowed(db, user)
+            if user["email"] in found and found[user["email"]] is not None and mine is not None:
+                mine |= found[user["email"]]
+            found[user["email"]] = None if found.get(user["email"], mine) is None else mine
+    return {**found, config["recipient"]: None}
 
 
 def compose(new, resolved, url) -> tuple[str, str]:

@@ -6,7 +6,7 @@ import threading
 import time
 from collections import defaultdict
 
-from . import checks, watch
+from . import checks, claims, watch
 from .dnsclient import Dns, within
 from .store import now
 from .web_fetch import FetchError, fetch
@@ -86,7 +86,8 @@ def gather(db, domain) -> checks.Reports:
 
 
 class Monitor:
-    def __init__(self, store, make_dns=None):
+    def __init__(self, store, make_dns=None, on_new_domain=lambda: None):
+        self.on_new_domain = on_new_domain
         self.store, self.rdap = store, Rdap()
         self.make_dns = make_dns or (lambda: Dns(json.loads(store.setting("dns_servers", "[]"))))
         self._wake, self._stop = threading.Event(), threading.Event()
@@ -103,6 +104,9 @@ class Monitor:
     @property
     def alive(self):
         return self._thread.is_alive()
+
+    def wake(self):
+        self._wake.set()
 
     def request(self, domain=None):
         """Check one domain, or all, as soon as possible."""
@@ -130,6 +134,9 @@ class Monitor:
                     with self.store.db() as db:
                         db.execute("INSERT INTO domain_state (domain, due) VALUES (?,?) ON CONFLICT(domain) DO UPDATE SET due=excluded.due",
                                    (name, now() + INTERVAL))
+            if claims.work(self.store, self.make_dns):
+                self.on_new_domain()
+                continue
             self._wake.wait(20)
 
     def check(self, domain):

@@ -2,6 +2,6 @@
 {% macro finding(f, show_domain=false) %}
 <li><span class="tag {{ 'warn' if f.severity == 'medium' else 'bad' }}">{{ f.severity|capitalize }}</span>
 <div>{% if show_domain %}<a href="/domains/{{ f.domain }}">{{ f.domain }}</a><br>{% endif %}<strong>{{ f.title }}</strong><br>{{ f.text }}<br>{{ f.fix }}
-{% if f.record %}<pre>{{ f.record }}</pre>{% endif %}<small>Found {{ f.since|ago }}</small></div></li>
+{% if f.record %}<pre>{{ f.record }}</pre>{% endif %}{% if f.since %}<small>Found {{ f.since|ago }}</small>{% endif %}</div></li>
 {% endmacro %}
 {% macro outcome(o) %}{% if o %}{{ {"watching": "watching, day %d of 14"|format(o.day), "harm": "results got worse", "ok": "no harm seen in 14 days", "no-data": "too few reports to tell", "replaced": "replaced by a later change"}[o.state] }}{% endif %}{% endmacro %}

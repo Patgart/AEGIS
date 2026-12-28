@@ -219,9 +219,13 @@ def add_domain(store, name):
 
 def remove_domain(store, name):
     with store.db() as db:
+        # Reports of a subdomain go back to the domain above it, if that one is monitored.
+        above = owner(db, name.partition(".")[2])
+        if above:
+            db.execute("UPDATE reports SET domain=? WHERE domain=?", (above, name))
         db.execute("DELETE FROM reports WHERE domain=?", (name,))
         db.execute("DELETE FROM messages WHERE domain=? OR domain LIKE ?", (name, "%." + name))
         db.execute("DELETE FROM domains WHERE name=?", (name,))
-        for table in ("domain_state", "extra_names", "dns_records", "dns_changes", "findings", "alerts_sent"):
+        for table in ("domain_state", "extra_names", "dns_records", "dns_changes", "findings", "alerts_sent", "claims"):
             db.execute(f"DELETE FROM {table} WHERE domain=?", (name,))
         request_full_scan(db)

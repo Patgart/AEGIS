@@ -1,7 +1,7 @@
 services:
   aegis:
     build: .
-    image: aegis:0.3.0
+    image: aegis:0.4.0
     ports:
       - "127.0.0.1:8080:8080"   # reachable only from this computer
     volumes:
@@ -9,6 +9,8 @@ services:
       - secrets:/secrets        # keys for the stored credentials; back up separately
     # If the container cannot find your Exchange server by name, enter your internal DNS server:
     # dns: ["192.0.2.53"]
+    # If a reverse proxy with HTTPS is in front of AEGIS:
+    # environment: ["AEGIS_HTTPS=1"]
     read_only: true
     tmpfs: ["/tmp"]
     cap_drop: [ALL]

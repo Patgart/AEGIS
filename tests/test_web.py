@@ -35,7 +35,7 @@ def admin(client):
 def test_nothing_is_open_without_login(client):
     for route in client.app_.routes:
         path = getattr(route, "path", "")
-        if path in ("/static", "/healthz", "/login", "/setup"):
+        if path in ("/static", "/healthz", "/login", "/setup", "/join/{token}"):
             continue
         for method in route.methods - {"HEAD"}:
             r = client.request(method, path.replace("{mailbox_id}", "1").replace("{name}", "example.com"), follow_redirects=False)

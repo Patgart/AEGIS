@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% from "parts.html" import finding %}
+{% block title %}{{ c.domain }} - AEGIS{% endblock %}
+{% block main %}
+<h1>{{ c.domain }}</h1>
+<h2>Prove that you control this domain</h2>
+<p>Publish this record at your DNS provider. Then AEGIS shows you the reports and watches the domain.</p>
+<pre class="wrap" tabindex="0">{{ record }}</pre>
+{% if looked == "missing" %}<p class="error" role="alert">The record is not there yet. New records can take some minutes, sometimes hours.</p>
+{% elif looked == "unknown" %}<p class="error" role="alert">DNS did not answer. Try again in a few minutes.</p>{% endif %}
+<form method="post" action="/claims/{{ c.domain }}/check"><button>Check now</button></form>
+<p class="muted">AEGIS also looks every ten minutes for 14 days. You can delete the record afterwards. An administrator can approve the domain instead.</p>
+<h2>First look at public DNS</h2>
+{% if preview is none %}<p><span class="tag info">Checking</span></p>
+{% elif preview.internal %}<p>The DNS server in use shows an internal version of this domain. Ask your administrator to enter public DNS servers.</p>
+{% elif preview.findings %}<ol class="findings">{% for f in preview.findings %}{{ finding(f) }}{% endfor %}</ol>
+{% else %}<p>Nothing was found in the parts AEGIS could check.</p>{% endif %}
+<form method="post" action="/claims/{{ c.domain }}/remove"><button class="danger">Do not add this domain</button></form>
+{% endblock %}

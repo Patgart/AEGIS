@@ -1,5 +1,6 @@
 """Web interface. Pages are rendered on the server and work without JavaScript."""
 
+import hashlib
 import ipaddress
 import json
 import logging
@@ -22,7 +23,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.middleware.sessions import SessionMiddleware
 
-from . import __version__, alerts, checks, sync
+from . import __version__, alerts, checks, claims, sync
 from .connectors.base import StepError
 from .connectors.graph import new_certificate
 from .dnsclient import clean_domain
@@ -89,22 +90,26 @@ class NeedLogin(Exception):
 
 
 class Throttle:
-    """After five wrong passwords, only one attempt per 30 seconds is looked at."""
+    """After five wrong passwords for a name, only one attempt per 30 seconds is looked at."""
 
     def __init__(self):
-        self.failures, self.last, self.lock = 0, 0.0, threading.Lock()
+        self.failures, self.lock = {}, threading.Lock()
 
-    def allowed(self):
+    def allowed(self, name=""):
         with self.lock:
-            return self.failures < 5 or time.monotonic() - self.last > 30
+            count, last = self.failures.get(name.lower(), (0, 0.0))
+            return count < 5 or time.monotonic() - last > 30
 
-    def failed(self):
+    def failed(self, name=""):
         with self.lock:
-            self.failures, self.last = self.failures + 1, time.monotonic()
+            if len(self.failures) > 1000:
+                self.failures.pop(next(iter(self.failures)))
+            count, _ = self.failures.pop(name.lower(), (0, 0.0))
+            self.failures[name.lower()] = (count + 1, time.monotonic())
 
-    def reset(self):
+    def reset(self, name=""):
         with self.lock:
-            self.failures = 0
+            self.failures.pop(name.lower(), None)
 
 
 def clean_config(kind, form) -> dict:
@@ -129,6 +134,15 @@ def clean_config(kind, form) -> dict:
     if config.get("control_mailbox") and config["control_mailbox"].lower() == config["mailbox"].lower():
         raise ValueError("The second mailbox must be a different one.")
     return config
+
+
+def new_epoch() -> int:
+    """Random, so that an old cookie never fits an account that was created later."""
+    return secrets.randbelow(2**62)
+
+
+def token_hash(token: str) -> str:
+    return hashlib.sha256(token.encode()).hexdigest()
 
 
 def clean_smtp(c):
@@ -158,7 +172,12 @@ def ps(text: str) -> str:
 def create_app(data_dir=None, secrets_dir=None) -> FastAPI:
     store = Store(data_dir or os.environ.get("AEGIS_DATA", "/data"),
                   secrets_dir or os.environ.get("AEGIS_SECRETS", "/secrets"))
-    monitor = Monitor(store)
+    def read_all():
+        with store.db() as db:
+            for row in db.execute("SELECT id FROM mailboxes WHERE enabled=1").fetchall():
+                syncer.request(row["id"])
+
+    monitor = Monitor(store, on_new_domain=read_all)
     syncer = sync.Syncer(store, on_new_reports=monitor.request)
     alerter = alerts.Alerter(store)
     throttle = Throttle()
@@ -213,7 +232,12 @@ def create_app(data_dir=None, secrets_dir=None) -> FastAPI:
             raise NeedLogin
         return row
 
-    signed_in = [Depends(user)]
+    def admin(row=Depends(user)):
+        if row["role"] != "admin":
+            raise HTTPException(403, "Only an administrator can open this page.")
+        return row
+
+    signed_in, admin_only = [Depends(user)], [Depends(admin)]
 
     @app.exception_handler(NeedLogin)
     async def to_login(_, __):
@@ -223,8 +247,13 @@ def create_app(data_dir=None, secrets_dir=None) -> FastAPI:
     async def not_found(request, e):
         return page(request, "message.html", status=e.status_code, title=str(e.detail))
 
-    def page(request, name, status=200, **values):
-        return templates.TemplateResponse(request, name, values, status_code=status)
+    def page(request, template, status=200, **values):
+        me = None
+        if request.session.get("user"):
+            with store.db() as db:
+                me = db.execute("SELECT * FROM users WHERE id=? AND session_epoch=?",
+                                (request.session["user"], request.session.get("epoch"))).fetchone()
+        return templates.TemplateResponse(request, template, {"me": me, **values}, status_code=status)
 
     def go(path):
         return RedirectResponse(path, 303)
@@ -266,7 +295,8 @@ def create_app(data_dir=None, secrets_dir=None) -> FastAPI:
             if has_user():
                 return go("/login")
             with store.db() as db:
-                db.execute("INSERT INTO users (name, password_hash) VALUES (?,?)", (name.strip(), hashed))
+                db.execute("INSERT INTO users (name, password_hash, session_epoch) VALUES (?,?,?)",
+                           (name.strip(), hashed, new_epoch()))
                 row = db.execute("SELECT * FROM users").fetchone()
         throttle.reset()
         log_in(request, row)
@@ -274,7 +304,7 @@ def create_app(data_dir=None, secrets_dir=None) -> FastAPI:
 
     @app.post("/login")
     def login(request: Request, name: Annotated[str, Form()], password: Annotated[str, Form()]):
-        if not throttle.allowed():
+        if not throttle.allowed(name.strip()):
             return page(request, "login.html", 429, error="Too many attempts. Wait 30 seconds.")
         with store.db() as db:
             row = db.execute("SELECT * FROM users WHERE name=?", (name.strip(),)).fetchone()
@@ -284,23 +314,92 @@ def create_app(data_dir=None, secrets_dir=None) -> FastAPI:
         except (Argon2Error, InvalidHashError):
             good = False
         if not good:
-            throttle.failed()
+            throttle.failed(name.strip())
             return page(request, "login.html", 401, error="Name or password is wrong.")
-        throttle.reset()
+        throttle.reset(name.strip())
         log_in(request, row)
         return go("/")
+
+    def invitation(token):
+        """The open invitation or None. The database holds only a hash of the token."""
+        with store.db() as db:
+            return db.execute("SELECT i.*, u.name AS name FROM invitations i LEFT JOIN users u ON u.id=i.user_id "
+                              "WHERE i.token=? AND i.expires>?", (token_hash(token), now())).fetchone()
+
+    @app.get("/join/{token}")
+    def join_page(request: Request, token: str):
+        found = invitation(token)
+        if found is None:
+            raise HTTPException(404, "This link is no longer valid. Ask your administrator for a new one.")
+        return page(request, "join.html", name=found["name"])
+
+    @app.post("/join/{token}")
+    def join(request: Request, token: str, password: Annotated[str, Form()], name: Annotated[str, Form()] = ""):
+        found = invitation(token)
+        if found is None:
+            raise HTTPException(404, "This link is no longer valid. Ask your administrator for a new one.")
+        name = found["name"] or name.strip()[:100]
+        if len(password) < MIN_PASSWORD or not name:
+            return page(request, "join.html", 400, name=found["name"],
+                        error=f"Enter a name and a password of at least {MIN_PASSWORD} characters.")
+        hashed = hasher.hash(password)
+        with store.db() as db:
+            if not found["user_id"] and db.execute("SELECT 1 FROM users WHERE name=?", (name,)).fetchone():
+                return page(request, "join.html", 400, name=None, error="This name is taken. Choose another one.")
+            if not db.execute("DELETE FROM invitations WHERE token=?", (token_hash(token),)).rowcount:
+                raise HTTPException(404, "This link has already been used.")
+            if found["user_id"]:
+                db.execute("UPDATE users SET password_hash=?, session_epoch=? WHERE id=?", (hashed, new_epoch(), found["user_id"]))
+            else:
+                db.execute("INSERT INTO users (name, password_hash, session_epoch, role, email) VALUES (?,?,?,?,?)",
+                           (name, hashed, new_epoch(), found["role"], found["email"]))
+            row = db.execute("SELECT * FROM users WHERE name=?", (name,)).fetchone()
+        throttle.reset(name)
+        log_in(request, row)
+        return go("/")
+
+    @app.get("/account", dependencies=signed_in)
+    def account(request: Request):
+        return page(request, "account.html", smtp_on=bool(alerts.settings(store)))
+
+    @app.post("/account/password")
+    def change_password(request: Request, old: Annotated[str, Form()], new: Annotated[str, Form()], me=Depends(user)):
+        error = ""
+        if not throttle.allowed(me["name"]):
+            error = "Too many attempts. Wait 30 seconds."
+        elif len(new) < MIN_PASSWORD:
+            error = f"The new password needs at least {MIN_PASSWORD} characters."
+        else:
+            try:
+                hasher.verify(me["password_hash"], old)
+            except (Argon2Error, InvalidHashError):
+                throttle.failed(me["name"])
+                error = "The current password is wrong."
+        if error:
+            return page(request, "account.html", 400, error=error, smtp_on=bool(alerts.settings(store)))
+        with store.db() as db:
+            db.execute("UPDATE users SET password_hash=?, session_epoch=? WHERE id=?", (hasher.hash(new), new_epoch(), me["id"]))
+            row = db.execute("SELECT * FROM users WHERE id=?", (me["id"],)).fetchone()
+        log_in(request, row)  # every other session of this person ends
+        return page(request, "account.html", done="The password was changed.", smtp_on=bool(alerts.settings(store)))
+
+    @app.post("/account/alerts")
+    def my_alerts(on: Annotated[str, Form()] = "", me=Depends(user)):
+        with store.db() as db:
+            db.execute("UPDATE users SET alerts=? WHERE id=?", (int(on == "yes" and bool(me["email"])), me["id"]))
+        return go("/account")
 
     @app.post("/logout", dependencies=signed_in)
     def logout(request: Request):
         with store.db() as db:
-            db.execute("UPDATE users SET session_epoch=session_epoch+1 WHERE id=?", (request.session["user"],))
+            db.execute("UPDATE users SET session_epoch=? WHERE id=?", (new_epoch(), request.session["user"]))
         request.session.clear()
         return go("/login")
 
     # --- overview ------------------------------------------------------------------------
 
-    @app.get("/", dependencies=signed_in)
-    def overview(request: Request):
+    @app.get("/")
+    def overview(request: Request, me=Depends(user)):
         since = now() - 30 * 86400
         with store.db() as db:
             mailboxes = db.execute("SELECT * FROM mailboxes ORDER BY name").fetchall()
@@ -316,10 +415,18 @@ def create_app(data_dir=None, secrets_dir=None) -> FastAPI:
             states = {r["domain"]: state(r) for r in db.execute("SELECT * FROM domain_state")}
             # With max(), SQLite takes the other columns from the same row.
             changed = {r["domain"]: dict(r) for r in db.execute("SELECT domain, max(at) AS at, outcome FROM dns_changes GROUP BY domain")}
-            findings = db.execute(f"SELECT * FROM findings WHERE severity IN ('critical','high') ORDER BY {ORDER} LIMIT 10").fetchall()
-            counts = dict(db.execute("SELECT severity, count(*) FROM findings GROUP BY severity").fetchall())
+            findings = db.execute(f"SELECT * FROM findings WHERE severity IN ('critical','high') ORDER BY {ORDER}").fetchall()
+            mine = claims.allowed(db, me)
+            waiting = db.execute("SELECT c.*, u.name AS person FROM claims c JOIN users u ON u.id=c.user_id "
+                                 "WHERE c.proven_at IS NULL AND (? OR c.user_id=?) ORDER BY c.created_at",
+                                 (mine is None, me["id"])).fetchall()
+        system = alerts.system_items(store)
+        lost = any(i["key"].startswith("mailbox-lost") for i in system)
+        if mine is not None:
+            domains, findings = [d for d in domains if d["name"] in mine], [f for f in findings if f["domain"] in mine]
+            mailboxes, unclaimed, system = [], [], []
         return page(request, "overview.html", mailboxes=mailboxes, domains=domains, unclaimed=unclaimed, states=states,
-                    changed=changed, findings=findings, counts=counts, system=alerts.system_items(store),
+                    changed=changed, findings=findings[:10], more=len(findings[10:]), system=system, lost=lost, waiting=waiting,
                     alert_error=json.loads(store.setting("alert_error") or "null"),
                     refresh=any(m["progress"] for m in mailboxes) or any(d["name"] not in states or not
                                                                          states[d["name"]]["checked_at"] for d in domains))
@@ -351,17 +458,17 @@ def create_app(data_dir=None, secrets_dir=None) -> FastAPI:
         return page(request, "mailbox_form.html", 400 if error else 200, kind=kind, v=values, row=row,
                     error=error, cert=cert)
 
-    @app.get("/mailboxes/new", dependencies=signed_in)
+    @app.get("/mailboxes/new", dependencies=admin_only)
     def new_mailbox(request: Request, kind: str = ""):
         if kind not in KINDS:
             return page(request, "mailbox_kind.html")
         return form_page(request, kind, {})
 
-    @app.get("/mailboxes/certificate.cer", dependencies=signed_in)
+    @app.get("/mailboxes/certificate.cer", dependencies=admin_only)
     def next_certificate():
         return cert_file(certificate())
 
-    @app.get("/mailboxes/{mailbox_id}/certificate.cer", dependencies=signed_in)
+    @app.get("/mailboxes/{mailbox_id}/certificate.cer", dependencies=admin_only)
     def mailbox_certificate(mailbox_id: int):
         row = mailbox(mailbox_id)
         if row["kind"] != "graph":
@@ -375,7 +482,7 @@ def create_app(data_dir=None, secrets_dir=None) -> FastAPI:
     async def read_form(request: Request):
         return dict(await request.form())
 
-    @app.post("/mailboxes", dependencies=signed_in)
+    @app.post("/mailboxes", dependencies=admin_only)
     def create_mailbox(request: Request, form: Annotated[dict, Depends(read_form)]):
         kind = form.get("kind")
         if kind not in KINDS:
@@ -395,12 +502,12 @@ def create_app(data_dir=None, secrets_dir=None) -> FastAPI:
                 db.execute("DELETE FROM settings WHERE key='next_certificate'")
         return go(f"/mailboxes/{new_id}")
 
-    @app.get("/mailboxes/{mailbox_id}/edit", dependencies=signed_in)
+    @app.get("/mailboxes/{mailbox_id}/edit", dependencies=admin_only)
     def edit_mailbox(request: Request, mailbox_id: int):
         row = mailbox(mailbox_id)
         return form_page(request, row["kind"], {**json.loads(row["config"]), "name": row["name"]}, row)
 
-    @app.post("/mailboxes/{mailbox_id}/edit", dependencies=signed_in)
+    @app.post("/mailboxes/{mailbox_id}/edit", dependencies=admin_only)
     def save_mailbox(request: Request, mailbox_id: int, form: Annotated[dict, Depends(read_form)]):
         row = mailbox(mailbox_id)
         old = json.loads(row["config"])
@@ -421,7 +528,7 @@ def create_app(data_dir=None, secrets_dir=None) -> FastAPI:
                        (name, json.dumps(config), store.encrypt(secret), mailbox_id))
         return go(f"/mailboxes/{mailbox_id}")
 
-    @app.get("/mailboxes/{mailbox_id}", dependencies=signed_in)
+    @app.get("/mailboxes/{mailbox_id}", dependencies=admin_only)
     def show_mailbox(request: Request, mailbox_id: int):
         row = mailbox(mailbox_id)
         config = json.loads(row["config"])
@@ -445,20 +552,20 @@ def create_app(data_dir=None, secrets_dir=None) -> FastAPI:
                                      (mailbox_id,)).fetchone()[0],
             }
 
-    @app.post("/mailboxes/{mailbox_id}/test", dependencies=signed_in)
+    @app.post("/mailboxes/{mailbox_id}/test", dependencies=admin_only)
     def test_mailbox(mailbox_id: int):
         mailbox(mailbox_id)
         if sync.run_test(store, mailbox_id):
             syncer.request(mailbox_id)
         return go(f"/mailboxes/{mailbox_id}")
 
-    @app.post("/mailboxes/{mailbox_id}/read", dependencies=signed_in)
+    @app.post("/mailboxes/{mailbox_id}/read", dependencies=admin_only)
     def read_mailbox(mailbox_id: int):
         if mailbox(mailbox_id)["enabled"]:
             syncer.request(mailbox_id)
         return go(f"/mailboxes/{mailbox_id}")
 
-    @app.post("/mailboxes/{mailbox_id}/delete", dependencies=signed_in)
+    @app.post("/mailboxes/{mailbox_id}/delete", dependencies=admin_only)
     def delete_mailbox(mailbox_id: int, confirm: Annotated[str, Form()] = ""):
         mailbox(mailbox_id)
         if confirm != "yes":
@@ -467,7 +574,7 @@ def create_app(data_dir=None, secrets_dir=None) -> FastAPI:
             db.execute("DELETE FROM mailboxes WHERE id=?", (mailbox_id,))
         return go("/")
 
-    @app.get("/mailboxes/{mailbox_id}/result.txt", dependencies=signed_in)
+    @app.get("/mailboxes/{mailbox_id}/result.txt", dependencies=admin_only)
     def result(mailbox_id: int):
         """A test result that can be passed on: no names, addresses, servers or credentials."""
         row = mailbox(mailbox_id)
@@ -502,29 +609,81 @@ def create_app(data_dir=None, secrets_dir=None) -> FastAPI:
 
     # --- domains -------------------------------------------------------------------------
 
-    @app.post("/domains", dependencies=signed_in)
-    def add_domain(name: Annotated[str, Form()]):
+    @app.post("/domains")
+    def add_domain(name: Annotated[str, Form()], me=Depends(user)):
         try:
             name = clean_domain(name)
+            if me["role"] != "admin":
+                with store.db() as db:
+                    if name in claims.allowed(db, me):
+                        return go(f"/domains/{name}")
+                claims.start(store, me["id"], name)
+                monitor.wake()
+                return go(f"/claims/{name}")
         except ValueError as e:
             raise HTTPException(400, str(e)) from e
         sync.add_domain(store, name)
         monitor.request(name)
-        with store.db() as db:
-            for row in db.execute("SELECT id FROM mailboxes WHERE enabled=1").fetchall():
-                syncer.request(row["id"])
+        read_all()
         return go(f"/domains/{name}")
 
-    def domain(name):
+    @app.get("/claims/{name}")
+    def show_claim(request: Request, name: str, looked: str = "", me=Depends(user)):
+        with store.db() as db:
+            row = db.execute("SELECT * FROM claims WHERE user_id=? AND domain=?", (me["id"], name)).fetchone()
+        if row is None:
+            raise HTTPException(404, "This domain is not waiting for proof.")
+        if row["proven_at"]:
+            return go(f"/domains/{name}")
+        preview = json.loads(row["preview"] or "null")
+        if preview and preview.get("findings"):
+            preview["findings"].sort(key=lambda f: ("critical", "high", "medium", "info").index(f["severity"]))
+        return page(request, "claim.html", c=row, record=f'{claims.label(name)}. TXT "{claims.value(row["code"])}"',
+                    preview=preview, looked=looked if looked in ("missing", "unknown") else "",
+                    refresh=row["preview"] is None)
+
+    @app.post("/claims/{name}/check")
+    def check_claim(name: str, me=Depends(user)):
+        outcome = claims.look(store, monitor.make_dns(), me["id"], name)
+        if outcome != "proven":
+            return go(f"/claims/{name}?looked={outcome}")
+        monitor.request(name)
+        read_all()
+        return go(f"/domains/{name}")
+
+    @app.post("/claims/{name}/remove")
+    def remove_claim(name: str, me=Depends(user)):
+        """Give up a domain that waits for proof, or leave one. Its data stays for the others."""
+        with store.db() as db:
+            db.execute("DELETE FROM claims WHERE user_id=? AND domain=?", (me["id"], name))
+        return go("/")
+
+    @app.post("/claims/{name}/decide", dependencies=admin_only)
+    def decide_claim(name: str, person: Annotated[int, Form()], decision: Annotated[str, Form()]):
+        if decision == "approve" and claims.grant(store, person, name, "administrator"):
+            monitor.request(name)
+            read_all()
+        elif decision == "refuse":
+            with store.db() as db:
+                db.execute("DELETE FROM claims WHERE user_id=? AND domain=? AND proven_at IS NULL", (person, name))
+        elif decision == "revoke":
+            with store.db() as db:
+                db.execute("DELETE FROM claims WHERE user_id=? AND domain=?", (person, name))
+            return go(f"/domains/{name}")
+        return go("/")
+
+    def domain(name, me):
+        """The domain, if this person may see it. Others get the same answer as for an unknown name."""
         with store.db() as db:
             row = db.execute("SELECT * FROM domains WHERE name=?", (name,)).fetchone()
-        if row is None:
+            mine = claims.allowed(db, me)
+        if row is None or mine is not None and name not in mine:
             raise HTTPException(404, "This domain has not been added.")
         return row
 
-    @app.get("/domains/{name}", dependencies=signed_in)
-    def show_domain(request: Request, name: str):
-        row = domain(name)
+    @app.get("/domains/{name}")
+    def show_domain(request: Request, name: str, me=Depends(user)):
+        row = domain(name, me)
         since = now() - 30 * 86400
         with store.db() as db:
             senders = db.execute(
@@ -545,22 +704,24 @@ def create_app(data_dir=None, secrets_dir=None) -> FastAPI:
             records = db.execute("SELECT * FROM dns_records WHERE domain=? AND kind!='CNAME'", (name,)).fetchall()
             changes = db.execute("SELECT * FROM dns_changes WHERE domain=? ORDER BY at DESC, id DESC LIMIT 50", (name,)).fetchall()
             extra = [r[0] for r in db.execute("SELECT name FROM extra_names WHERE domain=? ORDER BY name", (name,))]
+            members = db.execute("SELECT u.id, u.name, c.how FROM claims c JOIN users u ON u.id=c.user_id WHERE c.domain=? "
+                                 "AND c.proven_at IS NOT NULL ORDER BY u.name", (name,)).fetchall()
         kinds = ("DMARC", "SPF", "DKIM", "MX", "NS", "DS", "CAA", "MTA-STS", "TLS-RPT")
         records = sorted(records, key=lambda r: (kinds.index(r["kind"]), r["name"]))
         current = state(current) if current else None
         return page(request, "domain.html", d=row, state=current, findings=findings, records=records, changes=changes,
-                    extra=extra, senders=senders, reports=reports, total=total,
+                    extra=extra, members=members, senders=senders, reports=reports, total=total,
                     refresh=not current or not current["checked_at"])
 
-    @app.post("/domains/{name}/check", dependencies=signed_in)
-    def recheck(name: str):
-        domain(name)
+    @app.post("/domains/{name}/check")
+    def recheck(name: str, me=Depends(user)):
+        domain(name, me)
         monitor.request(name)
         return go(f"/domains/{name}")
 
-    @app.post("/domains/{name}/names", dependencies=signed_in)
-    def save_names(name: str, names: Annotated[str, Form()] = ""):
-        domain(name)
+    @app.post("/domains/{name}/names")
+    def save_names(name: str, names: Annotated[str, Form()] = "", me=Depends(user)):
+        domain(name, me)
         try:
             wanted = {clean_domain(n) for n in names.split()}
         except ValueError as e:
@@ -575,13 +736,73 @@ def create_app(data_dir=None, secrets_dir=None) -> FastAPI:
         monitor.request(name)
         return go(f"/domains/{name}")
 
-    @app.post("/domains/{name}/delete", dependencies=signed_in)
-    def delete_domain(name: str, confirm: Annotated[str, Form()] = ""):
-        domain(name)
+    @app.post("/domains/{name}/delete")
+    def delete_domain(name: str, confirm: Annotated[str, Form()] = "", me=Depends(admin)):
+        domain(name, me)
         if confirm != "yes":
             raise HTTPException(400, "Tick the box to confirm the removal.")
         sync.remove_domain(store, name)
         return go("/")
+
+    # --- users ---------------------------------------------------------------------------
+
+    def users_page(request, status=200, **values):
+        with store.db() as db:
+            users = db.execute("SELECT u.*, (SELECT count(*) FROM claims c WHERE c.user_id=u.id AND c.proven_at IS NOT NULL) AS domains "
+                               "FROM users u ORDER BY u.name").fetchall()
+            invited = db.execute("SELECT rowid AS id, * FROM invitations WHERE expires>? AND user_id IS NULL ORDER BY expires",
+                                 (now(),)).fetchall()
+        return page(request, "users.html", status, users=users, invited=invited, **values)
+
+    def new_link(request, email, role, user_id=None):
+        token = secrets.token_urlsafe(32)
+        with store.db() as db:
+            db.execute("DELETE FROM invitations WHERE expires<=? OR (user_id IS NOT NULL AND user_id=?)", (now(), user_id))
+            db.execute("INSERT INTO invitations VALUES (?,?,?,?,?)", (token_hash(token), email, role, now() + 7 * 86400, user_id))
+        scheme = "https" if os.environ.get("AEGIS_HTTPS") == "1" else request.url.scheme
+        return f"{scheme}://{request.headers['host']}/join/{token}"
+
+    @app.get("/users", dependencies=admin_only)
+    def list_users(request: Request):
+        return users_page(request)
+
+    @app.post("/users/invite", dependencies=admin_only)
+    def invite(request: Request, email: Annotated[str, Form()], role: Annotated[str, Form()] = "user"):
+        email = email.strip()
+        if not ADDRESS.fullmatch(email) or role not in ("user", "admin"):
+            return users_page(request, 400, error="Enter a valid email address.")
+        return users_page(request, link=new_link(request, email, role), link_for=email)
+
+    @app.post("/users/invitations/{invitation_id}/remove", dependencies=admin_only)
+    def withdraw(invitation_id: int):
+        with store.db() as db:
+            db.execute("DELETE FROM invitations WHERE rowid=? AND user_id IS NULL", (invitation_id,))
+        return go("/users")
+
+    def person(user_id):
+        with store.db() as db:
+            row = db.execute("SELECT * FROM users WHERE id=?", (user_id,)).fetchone()
+        if row is None:
+            raise HTTPException(404, "This user does not exist.")
+        return row
+
+    @app.post("/users/{user_id}/password", dependencies=admin_only)
+    def password_link(request: Request, user_id: int):
+        row = person(user_id)
+        return users_page(request, link=new_link(request, row["email"], row["role"], user_id), link_for=row["name"], renew=True)
+
+    @app.post("/users/{user_id}/delete")
+    def delete_user(user_id: int, confirm: Annotated[str, Form()] = "", me=Depends(admin)):
+        row = person(user_id)
+        if user_id == me["id"]:
+            raise HTTPException(400, "You cannot remove your own account.")
+        if confirm != "yes":
+            raise HTTPException(400, "Tick the box to confirm the removal.")
+        with store.db() as db:
+            db.execute("DELETE FROM users WHERE id=?", (user_id,))
+            db.execute("DELETE FROM alerts_sent WHERE recipient=? AND NOT EXISTS (SELECT 1 FROM users WHERE email=?)",
+                       (row["email"], row["email"]))
+        return go("/users")
 
     # --- settings ------------------------------------------------------------------------
 
@@ -592,11 +813,11 @@ def create_app(data_dir=None, secrets_dir=None) -> FastAPI:
         values["smtp"] = {k: v for k, v in values["smtp"].items() if k != "password"}
         return page(request, "settings.html", status, **values)
 
-    @app.get("/settings", dependencies=signed_in)
+    @app.get("/settings", dependencies=admin_only)
     def settings(request: Request):
         return settings_page(request)
 
-    @app.post("/settings", dependencies=signed_in)
+    @app.post("/settings", dependencies=admin_only)
     def save_settings(request: Request, servers: Annotated[str, Form()] = ""):
         try:
             found = [str(ipaddress.ip_address(s)) for s in servers.replace(",", " ").split()]
@@ -608,7 +829,7 @@ def create_app(data_dir=None, secrets_dir=None) -> FastAPI:
         monitor.request()
         return go("/")
 
-    @app.post("/settings/alerts", dependencies=signed_in)
+    @app.post("/settings/alerts", dependencies=admin_only)
     def save_alerts(request: Request, form: Annotated[dict, Depends(read_form)]):
         """The settings are kept only if a test mail was accepted."""
         config = {f: str(form.get(f, "")).strip() for f in
@@ -631,7 +852,7 @@ def create_app(data_dir=None, secrets_dir=None) -> FastAPI:
         alerts.save(store, config)
         return go("/settings")
 
-    @app.post("/settings/alerts/off", dependencies=signed_in)
+    @app.post("/settings/alerts/off", dependencies=admin_only)
     def alerts_off():
         alerts.save(store, None)
         with store.db() as db:
