@@ -19,7 +19,11 @@ DAY = 86400
 MONTH = 30 * DAY
 BATCH = 200
 KEEP_NAME = 30 * DAY
-DECISIONS = {"own": "Ours", "forwarder": "Forwards our mail", "foreign": "Not ours"}
+DECISIONS = {"own": "Ours", "forwarder": "Forwards our mail", "gateway": "Checks our mail", "foreign": "Not ours"}
+# Security services that check mail in the middle of its way and hand it back to the customer's own mail server, with the name in
+# their ARC seal. Source: Check Point, Harmony Email admin guide, "Trusted ARC Sealers".
+GATEWAYS = {"cloud-sec-av.com": ("Check Point Harmony Email", "checkpointcloudsec.com")}
+MICROSOFT = "Enterprise Outlook"  # reports with this name come from Microsoft 365, where companies also see their own mail
 FINE = 0.98  # with this pass rate a sender works; the rest is usually lost on the way through forwarding
 MIN_FAILED = 5
 
@@ -95,16 +99,20 @@ def groups(db, domain, in_spf=()) -> list[dict]:
     def group(ip, host):
         key = key_of(ip, host)
         return found.setdefault(key, {"sender": key, "mails": 0, "passed": 0, "dkim": 0, "spf": 0, "ips": defaultdict(int),
-                                      "pending": False, "signed": set(), "envelope": set(), "broken": 0, "in_spf": False})
+                                      "pending": False, "signed": set(), "envelope": set(), "broken": 0, "in_spf": False,
+                                      "microsoft": 0, "named": 0, "home": 0, "arc": 0})
 
     for row in db.execute(
             "SELECT x.ip, h.name AS host, h.ip IS NULL AS pending, sum(x.count) AS mails, "
             "sum(CASE WHEN x.dkim_aligned OR x.spf_aligned THEN x.count ELSE 0 END) AS passed, "
-            "sum(CASE WHEN x.dkim_aligned THEN x.count ELSE 0 END) AS dkim, sum(CASE WHEN x.spf_aligned THEN x.count ELSE 0 END) AS spf "
+            "sum(CASE WHEN x.dkim_aligned THEN x.count ELSE 0 END) AS dkim, sum(CASE WHEN x.spf_aligned THEN x.count ELSE 0 END) AS spf, "
+            "sum(CASE WHEN r.org=? THEN x.count ELSE 0 END) AS microsoft, sum(CASE WHEN x.envelope_to IS NOT NULL THEN x.count ELSE 0 END) AS named, "
+            "sum(CASE WHEN x.envelope_to=r.domain OR x.envelope_to IN (SELECT name FROM domains) THEN x.count ELSE 0 END) AS home, "
+            "sum(CASE WHEN x.override='arc' AND NOT x.dkim_aligned AND NOT x.spf_aligned THEN x.count ELSE 0 END) AS arc "
             "FROM records x JOIN reports r ON r.id=x.report LEFT JOIN hosts h ON h.ip=x.ip "
-            "WHERE r.domain=? AND r.end>=? GROUP BY x.ip", (domain, since)):
+            "WHERE r.domain=? AND r.end>=? GROUP BY x.ip", (MICROSOFT, domain, since)):
         g = group(row["ip"], row["host"])
-        for field in ("mails", "passed", "dkim", "spf"):
+        for field in ("mails", "passed", "dkim", "spf", "microsoft", "named", "home", "arc"):
             g[field] += row[field]
         g["ips"][row["ip"]] += row["mails"]
         g["pending"] |= bool(row["pending"])
@@ -139,6 +147,11 @@ def groups(db, domain, in_spf=()) -> list[dict]:
         g["small"] = not g["works"] and g["failed"] < limit
         choice = decided.get(g["sender"])
         g["decision"], g["by"] = (choice["decision"], choice["by"]) if choice else ("", "")
+        g["service"], g["sealer"] = GATEWAYS.get(g["sender"], ("", ""))
+        g["gateway"] = g["decision"] == "gateway" or bool(g["service"]) and g["works"] and not g["decision"]
+        # Mail that a gateway delivers itself is seen by receivers other than Microsoft 365.
+        g["direct"] = g["mails"] - g["microsoft"] >= max(100, 0.05 * g["mails"])
+        g["check"] = spf_only(g) and not g["decision"] and not g["service"]
         g["ask"] = not g["works"] and not g["small"] and not g["decision"]
         g["guess"], g["reason"] = _guess(g, own)
     return sorted(found.values(), key=lambda g: (-g["failed"], -g["mails"], g["sender"]))
@@ -148,6 +161,8 @@ def _guess(g, own) -> tuple[str, str]:
     """What the reports suggest. A person decides."""
     if g["works"]:
         return "", ""
+    if g["service"]:
+        return "gateway", f"The server belongs to {g['service']}, which checks mail for its customers. The mail comes from you if you use it."
     if g["in_spf"]:
         return "own", "Your SPF record allows this server, but the mail uses another domain as its technical sender or fails on the way."
     if g["sender"] == own:
@@ -160,7 +175,7 @@ def _guess(g, own) -> tuple[str, str]:
 
 def spf_only(g) -> bool:
     """A working sender without a DKIM signature of the domain. Its mail fails as soon as somebody forwards it."""
-    return g["works"] and g["mails"] >= 100 and g["dkim"] < 0.05 * g["mails"]
+    return g["works"] and g["mails"] >= 100 and g["dkim"] < 0.05 * g["mails"] and (g["direct"] or not g["gateway"])
 
 
 def examine(db, domain, result) -> None:
@@ -170,7 +185,8 @@ def examine(db, domain, result) -> None:
         result.add("sender-spf-only", "mail", "medium",
                    ("A sender passes" if len(found) == 1 else f"{len(found)} senders pass") + " DMARC only through SPF",
                    f"{listed}. This mail has no valid DKIM signature of your domain.",
-                   "Let these services sign with DKIM for your domain, best before you choose a stricter policy.")
+                   "Let these services sign with DKIM for your domain, best before you choose a stricter policy. If one of them only checks your "
+                   "mail and hands it back to your own mail server, mark it on the Senders page. It then needs no signature.")
 
 
 # --- the next step for the policy --------------------------------------------------------------
@@ -237,7 +253,7 @@ def advice(db, domain, state, senders) -> dict | None:
         todo.append("AEGIS could not check everything. The reasons are at the top of this page.")
     lost = defaultdict(int)
     for g in senders:
-        lost[g["decision"] or "open"] += g["failed"]
+        lost["gateway" if g["gateway"] else g["decision"] or "open"] += g["failed"]
     mails, passed = sum(g["mails"] for g in senders), sum(g["passed"] for g in senders)
     return {"state": "wait" if todo or untrusted or ask else "ready", "untrusted": untrusted, "ask": ask, "policy": policy, "target": target, "todo": todo, "age": age, "mails": mails,
             "failed": mails - passed, "lost": dict(lost), "silent": bool(mails) and not passed,

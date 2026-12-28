@@ -28,7 +28,7 @@
 {% for m in step.untrusted %}<li>{% if me.role == "admin" %}<a href="/mailboxes/{{ m.id }}">Confirm that the reports in {{ m.name }} can be trusted</a>{% else %}An administrator must confirm that the reports in {{ m.name }} can be trusted{% endif %}.</li>{% endfor %}
 {% if step.ask %}<li><a href="/domains/{{ d.name }}/senders">Decide about {{ step.ask }} {{ "sender" if step.ask == 1 else "senders" }}</a>.</li>{% endif %}</ul>{% endif %}
 {% if step.mails %}<p>With {{ step.target }}, {{ "{:,}".format(step.failed) }} of {{ "{:,}".format(step.mails) }} mails in the last 30 days would have {{ "gone to spam" if step.target == "quarantine" else "been refused" }}{% if step.failed %}:
-{% for key, label in (("own", "from senders you marked as yours"), ("forwarder", "from forwarding"), ("foreign", "from senders that are not yours"), ("open", "from senders without a decision")) if step.lost.get(key) %}{{ "{:,}".format(step.lost[key]) }} {{ label }}{{ ", " if not loop.last }}{% endfor %}{% endif %}.</p>{% endif %}
+{% for key, label in (("own", "from senders you marked as yours"), ("gateway", "from your mail security service"), ("forwarder", "from forwarding"), ("foreign", "from senders that are not yours"), ("open", "from senders without a decision")) if step.lost.get(key) %}{{ "{:,}".format(step.lost[key]) }} {{ label }}{{ ", " if not loop.last }}{% endfor %}{% endif %}.</p>{% endif %}
 {% if step.silent %}<p>No mail passed DMARC in the last 30 days. If this domain never sends mail, you can publish p=reject at once.</p>{% endif %}
 {% if step.sp %}<p class="muted">Subdomains keep their own policy, sp={{ step.sp }}.</p>{% endif %}
 {% endif %}{% endif %}

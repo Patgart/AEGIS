@@ -67,6 +67,19 @@ def parse(raw):
     return {"reports": reports, "errors": errors, "auth": auth_note(message)}
 
 
+def recipient(value):
+    """The domain the mail went to. Only a few receivers, such as Microsoft, name it."""
+    return str(value).rpartition("@")[2].strip().rstrip(".").lower()[:253] if value else None
+
+
+def override(reasons):
+    """Why the receiver did not follow the policy. 'arc' means that it accepted a valid ARC seal."""
+    reasons = [(str(r.get("type") or ""), str(r.get("comment") or "")) for r in reasons or []]
+    if any(re.search(r"\barc=pass\b", comment, re.I) for _, comment in reasons):
+        return "arc"
+    return next((kind for kind, _ in reasons if re.fullmatch(r"[a-z_]{1,40}", kind)), None)
+
+
 def slim(report):
     from parsedmarc.utils import human_timestamp_to_unix_timestamp as unix
 
@@ -83,6 +96,8 @@ def slim(report):
             "disposition": r["policy_evaluated"].get("disposition"),
             "dkim_aligned": bool(r["alignment"]["dkim"]), "spf_aligned": bool(r["alignment"]["spf"]),
             "header_from": r["identifiers"].get("header_from"),
+            "envelope_to": recipient(r["identifiers"].get("envelope_to")),
+            "override": override(r["policy_evaluated"].get("policy_override_reasons")),
             "dkim": [{k: d.get(k) for k in ("domain", "selector", "result")} for d in r["auth_results"]["dkim"]],
             "spf": [{k: d.get(k) for k in ("domain", "scope", "result")} for d in r["auth_results"]["spf"]],
         })

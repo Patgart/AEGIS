@@ -190,16 +190,24 @@ class Syncer:
 
 def save_report(db, mailbox_id, domain, r) -> bool:
     cursor = db.execute(
-        "INSERT OR IGNORE INTO reports (domain, policy_domain, org, report_id, begin, end, policy, mailbox_id) "
-        "VALUES (?,?,?,?,?,?,?,?)",
+        "INSERT OR IGNORE INTO reports (domain, policy_domain, org, report_id, begin, end, policy, mailbox_id, detail) "
+        "VALUES (?,?,?,?,?,?,?,?,1)",
         (domain, r["policy_domain"], r["org"], r["report_id"], r["begin"], r["end"], json.dumps(r["policy"]), mailbox_id))
-    if not cursor.rowcount:
-        return False
     report = cursor.lastrowid
+    if not cursor.rowcount:
+        # A report from before 0.11.0 lacks some fields. The same mailbox delivers them when it is read again.
+        old = db.execute("SELECT id FROM reports WHERE policy_domain=? AND org=? AND report_id=? AND begin=? AND NOT detail AND mailbox_id=?",
+                         (r["policy_domain"], r["org"], r["report_id"], r["begin"], mailbox_id)).fetchone()
+        if old is None:
+            return False
+        report = old["id"]
+        db.execute("UPDATE reports SET detail=1 WHERE id=?", (report,))
+        db.execute("DELETE FROM records WHERE report=?", (report,))
     db.executemany(
-        "INSERT INTO records VALUES (?,?,?,?,?,?,?,?,?)",
+        "INSERT INTO records (report, ip, count, disposition, dkim_aligned, spf_aligned, header_from, dkim, spf, envelope_to, override) "
+        "VALUES (?,?,?,?,?,?,?,?,?,?,?)",
         [(report, x["ip"], x["count"], x["disposition"], int(x["dkim_aligned"]), int(x["spf_aligned"]),
-          x["header_from"], json.dumps(x["dkim"]), json.dumps(x["spf"])) for x in r["records"]])
+          x["header_from"], json.dumps(x["dkim"]), json.dumps(x["spf"]), x.get("envelope_to"), x.get("override")) for x in r["records"]])
     return True
 
 

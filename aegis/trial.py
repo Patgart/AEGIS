@@ -116,7 +116,7 @@ def effect(db, domain, kind, name, before, after, old_record, new_record) -> dic
             moved[key][still] += r["mails"]
         if not still:
             failing[key] += r["mails"]
-    decided = {d["sender"]: d["decision"] for d in db.execute("SELECT sender, decision FROM decisions WHERE domain=?", (domain,))}
+    decided = {g["sender"]: "gateway" if g["gateway"] else g["decision"] for g in senders.groups(db, domain)}
 
     def listed(side):
         found = [{"sender": k, "mails": v[side], "decision": decided.get(k, "")} for k, v in moved.items() if v[side]]

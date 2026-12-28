@@ -201,6 +201,44 @@ def test_sender_without_signature(store, site):
         assert "sender-spf-only" in {r["key"] for r in db.execute("SELECT key FROM findings")}
 
 
+def through_spf(store, ip, mails, org="Enterprise Outlook", **more):
+    end = int(time.time()) - DAY
+    with store.db() as db:
+        sync.save_report(db, None, D, {
+            "policy_domain": D, "org": org, "report_id": ip + org, "begin": end - 86399, "end": end, "policy": {"p": "none"},
+            "records": [{"ip": ip, "count": mails, "disposition": "none", "dkim_aligned": False, "spf_aligned": True, "header_from": D,
+                         "dkim": [], "spf": [{"domain": D, "scope": "mfrom", "result": "pass"}], **more}]})
+
+
+def keys(store):
+    with store.db() as db:
+        return {r["key"] for r in db.execute("SELECT key FROM findings")}
+
+
+def test_security_service_that_hands_mail_back_needs_no_signature(store, site):
+    through_spf(store, "9.9.9.9", 1000, envelope_to=D)
+    found = site.look()[0]["9.9.9.0/24"]
+    assert found["check"] and not found["direct"] and found["home"] == found["named"] == 1000 and "sender-spf-only" in keys(store)
+    site.decide("9.9.9.0/24", "gateway")
+    assert site.look()[0]["9.9.9.0/24"]["gateway"] and "sender-spf-only" not in keys(store)
+    through_spf(store, "9.9.9.9", 200, org="google.com")
+    assert site.look()[0]["9.9.9.0/24"]["direct"] and "sender-spf-only" in keys(store), "mail to outside receivers still needs DKIM"
+
+
+def test_known_security_service_is_recognised_only_when_its_mail_passes(store, site, monkeypatch):
+    monkeypatch.setitem(senders.GATEWAYS, "mailer.net", ("Example Shield", "seal.example"))
+    through_spf(store, "8.8.1.7", 1000)
+    found, step = site.look()
+    assert found["mailer.net"]["gateway"] and not found["mailer.net"]["check"] and "sender-spf-only" not in keys(store)
+    site.decide("mailer.net", "own")
+    assert not site.look()[0]["mailer.net"]["gateway"] and "sender-spf-only" in keys(store)
+    with store.db() as db:
+        db.execute("DELETE FROM decisions")
+    report(store, "8.8.1.8", 500, ok=False)
+    found, step = site.look()
+    assert found["mailer.net"]["ask"] and found["mailer.net"]["guess"] == "gateway" and not found["mailer.net"]["gateway"]
+
+
 def set_mailbox(store, read):
     with store.db() as db:
         db.execute("UPDATE mailboxes SET last_ok=?, full_scan_at=?, config=?", (read, read, json.dumps({"mailbox": "dmarc@reports.net"})))

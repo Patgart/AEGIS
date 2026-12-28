@@ -99,7 +99,11 @@ ADDED = (
     ("users", "totp_used", "INTEGER NOT NULL DEFAULT 0"),  # time step of the last accepted code
     ("users", "recovery", "TEXT"),  # hashes of the unused recovery codes
     ("mailboxes", "trusted", "INTEGER NOT NULL DEFAULT 0"),  # an administrator accepts its reports as a basis for advice
+    ("records", "envelope_to", "TEXT"),  # domain of the recipient, if the receiver names it
+    ("records", "override", "TEXT"),  # why the receiver did not follow the policy, arc for a valid ARC seal
+    ("reports", "detail", "INTEGER NOT NULL DEFAULT 0"),  # 1 when its records have the two columns above
 )
+READ_AGAIN = 28 * 86400  # some companies archive older mail and lose its attachments
 
 
 def snapshot(source, target) -> None:
@@ -129,6 +133,9 @@ class Store:
             for table, column, definition in ADDED:
                 if column not in {r["name"] for r in db.execute(f"PRAGMA table_info({table})")}:
                     db.execute(f"ALTER TABLE {table} ADD COLUMN {column} {definition}")
+                    if (table, column) == ("reports", "detail"):  # fill the new columns from the mail that is still there
+                        db.execute("DELETE FROM messages WHERE status IN ('report','duplicate') AND received>=?", (now() - READ_AGAIN,))
+                        db.execute("UPDATE mailboxes SET full_scan_at=NULL, scan_request=scan_request+1")
             db.execute("INSERT OR REPLACE INTO settings VALUES ('version',?)", (__version__,))
         os.chmod(self.path, 0o600)
 
