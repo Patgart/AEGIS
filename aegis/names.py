@@ -18,6 +18,7 @@ log = logging.getLogger("aegis.names")
 KINDS = ("CNAME", "NS", "MX", "A", "AAAA")
 MAX_EXTRA = 500  # typed or pasted for one domain
 SOURCE = "https://crt.sh/?q=%25.{}&output=json&deduplicate=Y"
+VALID = "&exclude=expired"  # a much smaller question, for when the service cannot answer the whole one
 WEEK = 7 * 86400
 AGAIN = 6 * 3600  # the service is often busy
 
@@ -64,10 +65,10 @@ def look(store, dns_client) -> bool:
         return False
     domain, found, error = row["name"], None, ""
     try:
-        status, body = fetch(dns_client, SOURCE.format(domain), 30_000_000, "application/json", timeout=60)
-        if status != 200:
-            raise FetchError(f"HTTP {status}")
-        found = read(body, domain)
+        try:
+            found = _ask(dns_client, domain)
+        except FetchError:
+            found = _ask(dns_client, domain, VALID)
     except (FetchError, ValueError, TypeError, AttributeError, RecursionError) as e:
         error = (str(e) if isinstance(e, FetchError) else "the answer is not readable")[:200]
     with store.db() as db:
@@ -79,6 +80,13 @@ def look(store, dns_client) -> bool:
                 db.executemany("INSERT INTO log_names VALUES (?,?)", [(domain, n) for n in found])
                 db.execute("UPDATE domain_state SET due=0 WHERE domain=?", (domain,))
     return True
+
+
+def _ask(dns_client, domain, more="") -> list[str]:
+    status, body = fetch(dns_client, SOURCE.format(domain) + more, 30_000_000, "application/json", timeout=45)
+    if status != 200:
+        raise FetchError(f"HTTP {status}")
+    return read(body, domain)
 
 
 def read(body, domain) -> list[str]:

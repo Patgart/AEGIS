@@ -84,6 +84,12 @@ def test_certificate_logs_only_when_switched_on(store, monkeypatch):
     with store.db() as db:
         assert monitor.gather(db, D).logged == [f"new.{D}", f"old.{D}", f"shop.{D}"]
     clock[0] += names.WEEK
+    asked.clear()
+    whole = fetch
+    monkeypatch.setattr(names, "fetch", lambda _, url, *a, **k: whole(_, url) if "exclude=expired" in url else (502, b""))
+    assert names.look(store, None) and len(asked) == 1, "when the service cannot answer everything, ask only for valid certificates"
+    clock[0] += names.WEEK
+    monkeypatch.setattr(names, "fetch", fetch)
     answer = FetchError("busy")
     assert names.look(store, None)
     with store.db() as db:
