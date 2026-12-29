@@ -65,6 +65,21 @@ def test_login_logout_and_throttle(admin):
     assert admin.post("/login", data={"name": "admin", "password": "long enough pw"}).status_code == 429
 
 
+def test_a_stranger_cannot_lock_out_a_known_browser(admin):
+    admin.post("/logout")
+    stranger = TestClient(admin.app_, headers=HEADERS)
+    for _ in range(5):
+        stranger.post("/login", data={"name": "admin", "password": "no"})
+    assert stranger.post("/login", data={"name": "admin", "password": "long enough pw"}).status_code == 429
+    stranger.cookies.set("aegis_device", "forged")
+    assert stranger.post("/login", data={"name": "admin", "password": "long enough pw"}).status_code == 429
+    assert admin.post("/login", data={"name": "admin", "password": "long enough pw"}, follow_redirects=False).headers["location"] == "/"
+    admin.post("/logout")
+    for _ in range(5):
+        assert admin.post("/login", data={"name": "admin", "password": "no"}).status_code == 401
+    assert admin.post("/login", data={"name": "admin", "password": "long enough pw"}).status_code == 429, "a known browser is limited too"
+
+
 @pytest.mark.parametrize("origin", ["http://evil.example", "null", ""])
 def test_cross_site_posts_are_refused(admin, origin):
     assert admin.post("/domains", data={"name": "example.com"}, headers={"Origin": origin}).status_code == 403

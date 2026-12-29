@@ -1,10 +1,12 @@
+import json
 import time
 
 import pytest
 from dnsserver import DnsServer, healthy
 
-from aegis import checks, dnssec, spf
+from aegis import checks, dnssec, explain, spf
 from aegis.checks import Reports, Selector, Sender
+from aegis.monitor import areas
 from aegis.web_fetch import FetchError, fetch
 
 NOW = int(time.time())
@@ -318,12 +320,55 @@ def test_mta_sts(server):
     assert found(run(server, get=deliver(policy.format("*.example.com")))) == {}
     assert found(run(server, get=deliver(policy.format("other.example.com")))) == {"mta-sts-mx": "high"}
     assert found(run(server, get=fail)) == {"mta-sts-policy": "medium"}
+    assert found(run(server, get=deliver("version: STSv1\nmode: none\nmax_age: 60\n"))) == {"mta-sts-off": "medium"}
+    for broken in ("mode: enforce\nmx: *.example.com\nmax_age: 60\n", "version: STSv1\nmode: enforced\nmx: *.example.com\nmax_age: 60\n",
+                   "version: STSv1\nmode: enforce\nmax_age: 60\n", "version: STSv1\nmode: enforce\nmx: *.example.com\n"):
+        assert found(run(server, get=deliver(broken))) == {"mta-sts-policy": "medium"}, broken
+    for records in (['"v=STSv1; id=1"', '"v=STSv1; id=2"'], ['"v=STSv1;"'], ['"v=STSv1; id=2026-12-29"']):
+        server.records[f"_mta-sts.{D}", "TXT"] = records
+        assert found(run(server, get=deliver(policy.format("*.example.com")))) == {"mta-sts-record": "medium"}, records
+
+
+@pytest.mark.parametrize("records,fine", [
+    (['"v=TLSRPTv1; rua=mailto:tls@example.com"'], True), (['"v=TLSRPTv1;rua=https://reports.example.net/a?b=c"'], True),
+    (['"v=TLSRPTv1; rua=mailto:a@example.com, https://reports.example.net/a"'], True),
+    (['"v=TLSRPTv1;"'], False), (['"v=TLSRPTv1; rua=tls@example.com"'], False),
+    (['"v=TLSRPTv1; rua=mailto:a@example.com"', '"v=TLSRPTv1; rua=mailto:b@example.com"'], False)])
+def test_tls_rpt(server, records, fine):
+    server.records[f"_smtp._tls.{D}", "TXT"] = records
+    r = run(server)
+    assert found(r) == ({} if fine else {"tls-rpt-invalid": "medium"}) and ("tls-rpt" in r.facts) is fine
+
+
+def test_weak_transport_records_are_not_called_ok(server):
+    server.records[f"_mta-sts.{D}", "TXT"], server.records[f"_smtp._tls.{D}", "TXT"] = ['"v=STSv1; id=1"'], ['"v=TLSRPTv1;"']
+
+    def shown(mode):
+        r = run(server, get=lambda *_: (200, f"version: STSv1\nmode: {mode}\nmx: *.example.com\nmax_age: 60\n".encode()))
+        records = [{"kind": k, "value": json.dumps(checks.as_values(a)[0]), "error": checks.as_values(a)[1]} for k, _, a in r.records]
+        state = {"checked_at": 1, "facts": r.facts, "areas": areas(r), "internal": False}
+        return {p["title"]: p["tag"] for p in explain.points(state, r.findings, records)}
+
+    assert shown("none")["MTA-STS"] == shown("none")["TLS reports"] == "warn"
+    assert (shown("testing")["MTA-STS"], shown("enforce")["MTA-STS"]) == ("info", "good")
 
 
 def test_policy_download_never_contacts_internal_addresses(server):
     server.records[f"mta-sts.{D}", "A"] = ["10.0.0.1", "127.0.0.1", "169.254.169.254"]
     with pytest.raises(FetchError, match="no public address"):
         fetch(server.client(), f"https://mta-sts.{D}/x", 100)
+
+
+def test_hostile_spf_ends_early(server):
+    for level in range(9):
+        for n in range(4):
+            server.records[f"l{level}n{n}.{D}", "TXT"] = ['"v=spf1 ' + " ".join(f"include:l{level + 1}n{m}.{D}" for m in range(4)) + ' -all"']
+    for n in range(4):
+        server.records[f"l9n{n}.{D}", "TXT"] = ['"v=spf1 -all"']
+    client, evaluations = server.client(), []
+    get = client.get
+    client.get = lambda *a: evaluations.append(a) or get(*a)
+    assert spf.check(client, "192.0.2.1", f"l0n0.{D}") == "permerror" and len(evaluations) < 200
 
 
 def test_length_of_keys():

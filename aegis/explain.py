@@ -51,6 +51,11 @@ WHY = {
                       "file, that protection is off, although DNS announces it.",
     "mta-sts-mx": "Servers that follow MTA-STS deliver only to the mail servers named in the policy. Mail for the missing ones waits "
                   "and is returned in the end.",
+    "mta-sts-off": "In this mode, an attacker in the network path can still switch off the encryption of mail to you. The record in DNS looks "
+                   "like protection, but there is none.",
+    "mta-sts-record": "Senders read the policy only if this record is correct. Otherwise they deliver as if you had no MTA-STS.",
+    "tls-rpt-invalid": "Senders ignore a record they cannot use. You then never learn that servers failed to deliver to you over an encrypted "
+                       "connection.",
     "spf-misses-sender": "Mail from these servers passed because SPF allowed them. Now receivers see them as not permitted. "
                          "With a strict DMARC policy, mail without a DKIM signature goes to spam or is refused.",
     "sender-drop": "Mail that receivers used to accept as yours no longer proves that it is yours. With a strict policy it goes to spam or is "
@@ -152,10 +157,10 @@ POINTS = (
     ("mail", "DKIM keys", ("dkim-missing", "dkim-weak", "sender-spf-only"), ("DKIM",),
      "Your mail systems sign mail, and receivers check the signature with a key from DNS. AEGIS learns the keys from the reports and "
      "checks that each is still published. 2048 bits are recommended, 1024 bits are the minimum that receivers accept."),
-    ("mail", "MTA-STS", ("mta-sts-policy", "mta-sts-mx"), ("MTA-STS",),
+    ("mail", "MTA-STS", ("mta-sts-policy", "mta-sts-mx", "mta-sts-off", "mta-sts-record"), ("MTA-STS",),
      "MTA-STS makes other servers deliver mail to you only over a verified encrypted connection. Without it, an attacker in the "
      "network path can switch the encryption off. It is optional and does not influence DMARC."),
-    ("mail", "TLS reports", (), ("TLS-RPT",),
+    ("mail", "TLS reports", ("tls-rpt-invalid",), ("TLS-RPT",),
      "With a TLS-RPT record, other servers report to you when an encrypted delivery failed. It is optional and useful together with MTA-STS."),
     ("mail", "Mail keeps passing", ("sender-drop", "sender-new"), (),
      "AEGIS compares the latest three days of reports with the weeks before, for each sender on its own. It also tells you when a sender "
@@ -207,6 +212,8 @@ def points(state, findings, records) -> list[dict]:
             tag, short = "info", "Not fully checked"
         elif title in OPTIONAL and not values.get(OPTIONAL[title]):
             tag, short = "info", "Not used, optional"
+        elif title == "MTA-STS" and facts.get("mta-sts") != "enforce":
+            tag, short = "info", "Test mode, not enforced" if facts.get("mta-sts") == "testing" else "Not fully checked"
         elif title == "DNSSEC" and facts.get("dnssec", {}).get("state") != "ok":
             tag, short = "info", "Not used, optional"
         elif title == "Subdomains" and facts.get("dmarc", {}).get("policy") not in ("quarantine", "reject"):

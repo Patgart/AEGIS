@@ -23,6 +23,7 @@ from fastapi import Depends, FastAPI, Form, HTTPException, Request
 from fastapi.responses import PlainTextResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
+from itsdangerous import BadSignature, URLSafeTimedSerializer
 from starlette.middleware.sessions import SessionMiddleware
 
 from . import __version__, alerts, chart, checks, claims, codes, compare, explain, flow, origin, senders, sync, trial, watch
@@ -69,6 +70,9 @@ class Hasher:
 
 
 hasher = Hasher()
+UNKNOWN = hasher.hash(secrets.token_hex(16))  # checked for unknown names, so that they take as long as known ones
+DEVICE = "aegis_device"
+YEAR = 365 * 86400
 templates = Jinja2Templates(directory=HERE / "templates")
 
 
@@ -307,6 +311,22 @@ def create_app(data_dir=None, secrets_dir=None) -> FastAPI:
         request.session.update(user=row["id"], epoch=row["session_epoch"])
 
     # --- sign-in -------------------------------------------------------------------------
+    # Wrong passwords for a name slow down everybody who types this name, so a stranger could keep its owner out. A browser that has signed
+    # in before is therefore counted on its own. Its cookie proves nothing else and does not replace the password.
+    devices = URLSafeTimedSerializer(store.session_key, salt="device")
+
+    def device(request, row) -> str:
+        """The counter of a browser that this user has signed in with before, or nothing."""
+        try:
+            user_id, number = devices.loads(request.cookies.get(DEVICE, ""), max_age=YEAR)
+        except (BadSignature, ValueError, TypeError):
+            return ""
+        return f"device {number}" if row and user_id == row["id"] else ""
+
+    def remember(response, row):
+        response.set_cookie(DEVICE, devices.dumps([row["id"], secrets.token_hex(16)]), max_age=YEAR, httponly=True, secure=https, samesite="strict",
+                            path="/login")
+        return response
 
     @app.get("/healthz")
     def health():
@@ -344,30 +364,31 @@ def create_app(data_dir=None, secrets_dir=None) -> FastAPI:
                 row = db.execute("SELECT * FROM users").fetchone()
         throttle.reset()
         log_in(request, row)
-        return go("/")
+        return remember(go("/"), row)
 
     @app.post("/login")
     def login(request: Request, name: Annotated[str, Form()], password: Annotated[str, Form()]):
-        if not throttle.allowed(name.strip()):
-            return page(request, "login.html", 429, error="Too many attempts. Wait 30 seconds.")
         with store.db() as db:
             row = db.execute("SELECT * FROM users WHERE name=?", (name.strip(),)).fetchone()
+        key = device(request, row) or name.strip()
+        if not throttle.allowed(key):
+            return page(request, "login.html", 429, error="Too many attempts. Wait 30 seconds.")
         try:
-            hasher.verify(row["password_hash"] if row else hasher.hash("-"), password)
+            hasher.verify(row["password_hash"] if row else UNKNOWN, password)
             good = row is not None
         except (Argon2Error, InvalidHashError):
             good = False
         if not good:
-            throttle.failed(name.strip())
+            throttle.failed(key)
             return page(request, "login.html", 401, error="Name or password is wrong.")
-        throttle.reset(name.strip())
+        throttle.reset(key)
         return second_step(request, row)
 
     def second_step(request, row):
         """After the password: sign in, or ask for the one-time code first."""
         if not row["totp"]:
             log_in(request, row)
-            return go("/")
+            return remember(go("/"), row)
         request.session.clear()
         request.session.update(waiting=row["id"], epoch=row["session_epoch"], at=now())
         return go("/login/code")
@@ -396,7 +417,7 @@ def create_app(data_dir=None, secrets_dir=None) -> FastAPI:
             return page(request, "code.html", 401, error="This code is wrong or was already used. Wait for the next one.")
         throttle.reset(key)
         log_in(request, row)
-        return go("/")
+        return remember(go("/"), row)
 
     def invitation(token):
         """The open invitation or None. The database holds only a hash of the token."""
@@ -443,13 +464,15 @@ def create_app(data_dir=None, secrets_dir=None) -> FastAPI:
         return account_page(request)
 
     def password_error(me, password) -> str:
-        if not throttle.allowed(me["name"]):
+        key = f"account {me['id']}"  # apart from the sign-in, where strangers can use up the attempts
+        if not throttle.allowed(key):
             return "Too many attempts. Wait 30 seconds."
         try:
             hasher.verify(me["password_hash"], password)
         except (Argon2Error, InvalidHashError):
-            throttle.failed(me["name"])
+            throttle.failed(key)
             return "The current password is wrong."
+        throttle.reset(key)
         return ""
 
     def code_setup(request, secret, name, status=200, error=""):

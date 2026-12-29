@@ -11,6 +11,7 @@ RESULT = {"+": "pass", "": "pass", "-": "fail", "~": "softfail", "?": "neutral"}
 MAX_LOOKUPS = 10
 WIDE = {4: 8, 6: 16}  # shorter prefixes cover more than any mail service needs
 MAX_VOID = 2  # lookups that find nothing
+MAX_STEPS = 50  # AEGIS follows this many entries of one check. Receivers stop at ten, so a longer record is broken anyway
 
 
 @dataclass
@@ -152,8 +153,10 @@ def tree(dns, name, record_text) -> Tree:
     return result
 
 
-def check(dns, ip: str, name: str, depth: int = 0) -> str:
-    """pass, fail, softfail, neutral, none, permerror or unknown for one sending address today."""
+def check(dns, ip: str, name: str, depth: int = 0, steps=None) -> str:
+    """pass, fail, softfail, neutral, none, permerror or unknown for one sending address today. All levels share the steps, so that a
+    hostile record, which includes others many times on each level, cannot keep AEGIS busy."""
+    steps = [0] if steps is None else steps
     text, problem = lookup(dns, name)
     if problem:
         return {"unknown": "unknown", "multiple": "permerror"}.get(problem, "none")
@@ -164,6 +167,10 @@ def check(dns, ip: str, name: str, depth: int = 0) -> str:
         return "permerror"
     for qualifier, mechanism, value, prefix in record.terms:
         hit = False
+        if mechanism in ("include", "a", "mx"):
+            steps[0] += 1
+            if steps[0] > MAX_STEPS:
+                return "permerror"
         if mechanism == "all":
             hit = True
         elif mechanism in ("ip4", "ip6"):
@@ -171,7 +178,7 @@ def check(dns, ip: str, name: str, depth: int = 0) -> str:
         elif mechanism in ("ptr", "exists") or "%" in str(value):
             unsure = True
         elif mechanism == "include":
-            inner = check(dns, ip, value, depth + 1)
+            inner = check(dns, ip, value, depth + 1, steps)
             if inner in ("none", "permerror"):
                 return "unknown" if unsure else "permerror"
             unsure |= inner == "unknown"
@@ -181,7 +188,7 @@ def check(dns, ip: str, name: str, depth: int = 0) -> str:
             if mechanism == "mx":
                 answer = dns.get(hosts[0], "MX")
                 unsure |= not answer.known
-                hosts = [v.split()[1] for v in answer.values]
+                hosts = [v.split()[1] for v in answer.values][:MAX_STEPS]
             for host in hosts:
                 addresses, certain = dns.addresses(host)
                 unsure |= not certain
@@ -190,7 +197,8 @@ def check(dns, ip: str, name: str, depth: int = 0) -> str:
             # An earlier part that could not be evaluated might have matched first.
             return "unknown" if unsure and RESULT[qualifier] != "pass" else RESULT[qualifier]
     if record.redirect and "%" not in record.redirect:
-        inner = check(dns, ip, record.redirect, depth + 1)
+        steps[0] += 1
+        inner = check(dns, ip, record.redirect, depth + 1, steps) if steps[0] <= MAX_STEPS else "permerror"
         return "unknown" if unsure and inner != "pass" else ("permerror" if inner == "none" else inner)
     return "unknown" if unsure or record.redirect else "neutral"
 

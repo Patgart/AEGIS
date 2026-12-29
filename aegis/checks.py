@@ -3,6 +3,7 @@
 import base64
 import json
 import re
+import time
 from dataclasses import dataclass, field
 
 from cryptography.exceptions import UnsupportedAlgorithm
@@ -287,10 +288,12 @@ def _mail(r, dns, domain, reports, get):
     _spf(r, dns, domain, reports)
     for kind, name, start in (("MTA-STS", f"_mta-sts.{domain}", "v=STSv1"), ("TLS-RPT", f"_smtp._tls.{domain}", "v=TLSRPTv1")):
         answer = dns.get(name, "TXT")
-        found = [v for v in answer.values if v.startswith(start)]
+        found = [v for v in answer.values if re.match(rf"{start}\s*(;|$)", v)]
         r.records.append((kind, name, found if answer.known else answer))
-        if kind == "MTA-STS" and found and hosts:
-            _mta_sts(r, dns, domain, hosts, get)
+        if found and kind == "MTA-STS":
+            _mta_sts(r, dns, domain, hosts, found, get)
+        elif found:
+            _tls_rpt(r, domain, found, reports)
 
 
 def _spf(r, dns, domain, reports):
@@ -365,7 +368,29 @@ def _listed(items) -> str:
     return ", ".join(items[:3]) + (f" and {len(items) - 3} more" if len(items) > 3 else "")
 
 
-def _mta_sts(r, dns, domain, hosts, get):
+def report_targets(record) -> list[str]:
+    """The addresses in a TLS-RPT record that senders can use."""
+    uris = (u.strip() for u in tags(record).get("rua", "").split(","))
+    return [u for u in uris if re.fullmatch(r"mailto:[^@\s]+@[^@\s]+|https://[^/\s]+\S*", u, re.I)]
+
+
+def _tls_rpt(r, domain, found, reports):
+    if len(found) == 1 and report_targets(found[0]):
+        r.facts["tls-rpt"] = report_targets(found[0])
+        return
+    r.add("tls-rpt-invalid", "mail", "medium", "The TLS-RPT record does not work",
+          f"There are {len(found)} records, but only one is allowed." if len(found) > 1 else "The record names no valid address for the reports (rua).",
+          "Publish exactly one record with an address that receives the reports.",
+          f'_smtp._tls.{domain}. TXT "v=TLSRPTv1; rua=mailto:{reports.address or "tls-reports@" + domain}"')
+
+
+def _mta_sts(r, dns, domain, hosts, found, get):
+    if len(found) > 1 or not re.fullmatch(r"[A-Za-z0-9]{1,32}", tags(found[0]).get("id", "")):
+        return r.add("mta-sts-record", "mail", "medium", "The MTA-STS record does not work",
+                     f"There are {len(found)} records, but only one is allowed." if len(found) > 1 else
+                     "The record needs an id of 1 to 32 letters and digits.",
+                     "Publish exactly one record, for example with the present date and time as the id.",
+                     f'_mta-sts.{domain}. TXT "v=STSv1; id={time.strftime("%Y%m%d%H%M%S", time.gmtime())}"')
     try:
         status, body = get(dns, f"https://mta-sts.{domain}/.well-known/mta-sts.txt", 65536)
     except FetchError as e:
@@ -378,7 +403,17 @@ def _mta_sts(r, dns, domain, hosts, get):
     fields = [line.partition(":") for line in body.decode("utf-8", "replace").splitlines()]
     fields = [(k.strip().lower(), v.strip().lower()) for k, _, v in fields]
     mode, patterns = dict(fields).get("mode", ""), [v for k, v in fields if k == "mx"]
-    r.facts["mta-sts"] = mode
+    r.facts["mta-sts"] = mode if mode in ("enforce", "testing", "none") else ""
+    age = dict(fields).get("max_age", "")
+    if dict(fields).get("version") != "stsv1" or not r.facts["mta-sts"] or mode != "none" and not patterns or not age.isdigit():
+        r.facts["mta-sts"] = ""
+        return r.add("mta-sts-policy", "mail", "medium", "The MTA-STS policy is not valid",
+                     "The policy file needs the lines version: STSv1, mode, max_age and at least one mx.", "Correct the policy file, then change the "
+                     "id in the _mta-sts record. The page Incoming mail shows a complete file.")
+    if mode == "none":
+        return r.add("mta-sts-off", "mail", "medium", "MTA-STS is announced but switched off",
+                     "The policy file says mode: none, so senders treat the domain as if it had no policy.",
+                     "Set the mode to testing to begin. If you want to end MTA-STS, delete the _mta-sts record and the file once the former max_age is over.")
     missed = [h for h in hosts if not any(
         h == p or p.startswith("*.") and h.partition(".")[2] == p[2:] for p in patterns)]
     if missed and mode in ("enforce", "testing"):
