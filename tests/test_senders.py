@@ -21,7 +21,7 @@ def report(store, ip, mails, ok=True, dkim=(), spf=(), policy="none", days=range
         for day in days:
             end = now - day * DAY
             trusted_report(db, D, {
-                "policy_domain": D, "org": "r", "report_id": f"{ip}{day}", "begin": end - 86399, "end": end, "policy": {"p": policy},
+                "policy_domain": D, "org": "r", "report_id": f"{ip}{day}", "begin": end - 86000, "end": end, "policy": {"p": policy},
                 "records": [{"ip": ip, "count": mails, "disposition": "none", "dkim_aligned": ok, "spf_aligned": False, "header_from": D,
                              "dkim": [{"domain": d, "selector": s, "result": r} for d, s, r in dkim],
                              "spf": [{"domain": d, "scope": "mfrom", "result": r} for d, r in spf]}]})

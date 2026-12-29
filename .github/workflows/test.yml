@@ -14,8 +14,10 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
         with:
-          python-version: "3.13"
+          python-version: "3.15"
       - run: pip install --require-hashes -r requirements.txt
+      - name: The tests must run with the Python version of the image
+        run: test "$(grep -c "^FROM python:$(python -c 'import sys; print("%d.%d" % sys.version_info[:2])')-slim" Dockerfile)" = "$(grep -c "^FROM" Dockerfile)"
       - run: pip install -e . pytest httpx
       - run: pytest -q tests
   container:
@@ -50,7 +52,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
         with:
-          python-version: "3.13"
+          python-version: "3.15"
       - run: pip install --require-hashes -r requirements.txt
       - run: pip install --no-deps -e .
       - run: python tests/live.py
