@@ -31,6 +31,8 @@ ENOUGH = 0.95  # share of the mail that trusted reporters must cover
 MICROSOFT = "Enterprise Outlook"  # reports with this name come from Microsoft 365, where companies also see their own mail
 FINE = 0.98  # with this pass rate a sender works; the rest is usually lost on the way through forwarding
 MIN_FAILED = 5
+LATELY, DROP = 3 * DAY, 0.2  # a sender that falls by this share within the latest reports has a problem
+NEW = 14 * DAY
 
 
 # --- names of the sending servers --------------------------------------------------------------
@@ -160,6 +162,7 @@ def groups(db, domain, in_spf=(), only_trusted=False) -> list[dict]:
         g["check"] = spf_only(g) and not g["decision"] and not g["service"]
         g["ask"] = not g["works"] and not g["small"] and not g["decision"]
         g["guess"], g["reason"] = _guess(g, own)
+        g["repair"] = "" if g["works"] else _repair(g, domain)
     return sorted(found.values(), key=lambda g: (-g["failed"], -g["mails"], g["sender"]))
 
 
@@ -184,10 +187,80 @@ def spf_only(g) -> bool:
     return g["works"] and g["mails"] >= 100 and g["dkim"] < 0.05 * g["mails"] and (g["direct"] or not g["gateway"])
 
 
+def _repair(g, domain) -> str:
+    """What to change so that the mail of an own sender passes. The most likely cause comes first."""
+    if g["broken"] >= 0.5 * g["failed"]:
+        return (f"The mail is signed for {domain}, but the signature no longer fits. Either something changes the mail after it was signed, "
+                "such as a disclaimer or a security service, or the key in DNS is not the one in use. Let the last server on the way sign.")
+    if g["signed"]:
+        return (f"The service signs with {', '.join(g['signed'])} instead of {domain}. Turn on DKIM for your own domain in the service, "
+                "often called domain authentication, and publish the records it shows you.")
+    if g["in_spf"] and g["envelope"]:
+        return (f"SPF allows this server, but the mail uses {', '.join(g['envelope'])} as its technical sender (Return-Path). Let the service "
+                f"sign with DKIM for {domain}. If it cannot, set a technical sender in {domain}.")
+    if g["in_spf"]:
+        return f"SPF allows this server today, but the mail failed anyway. If SPF was corrected lately, wait for new reports. Otherwise let the server sign with DKIM for {domain}."
+    return (f"The mail has no valid signature, and SPF does not allow the server. Let the service sign with DKIM for {domain}, which also survives "
+            f"forwarding. If it cannot, add its servers to SPF and use an address in {domain} as the technical sender (Return-Path).")
+
+
+def _drops(db, domain, found) -> list[dict]:
+    """Senders that worked and now fail. Looked at one by one, so that a wave of forged mail does not look like a problem of yours."""
+    at = now()
+    latest = db.execute("SELECT max(end) FROM reports WHERE domain=? AND end<=?", (domain, at + DAY)).fetchone()[0] or 0
+    if latest < at - 5 * DAY:
+        return []
+    totals = defaultdict(lambda: [0, 0, 0, 0])  # mails and passed before, mails and passed lately
+    for r in db.execute(
+            "SELECT x.ip, h.name AS host, r.begin>=? AS late, sum(x.count) AS mails, "
+            "sum(CASE WHEN x.dkim_aligned OR x.spf_aligned THEN x.count ELSE 0 END) AS passed FROM records x JOIN reports r ON r.id=x.report "
+            "LEFT JOIN hosts h ON h.ip=x.ip WHERE r.domain=? AND r.end>=? GROUP BY 1, 3", (latest - LATELY, domain, at - MONTH)):
+        total = totals[key_of(r["ip"], r["host"])]
+        total[2 * r["late"]] += r["mails"]
+        total[2 * r["late"] + 1] += r["passed"]
+    skip = {g["sender"] for g in found if g["gateway"] or g["decision"] == "foreign"}
+    drops = []
+    for key, (mails, passed, late, late_passed) in totals.items():
+        if key not in skip and mails >= 100 and late >= 20 and passed >= 0.9 * mails and passed / mails - late_passed / late >= DROP:
+            drops.append({"sender": key, "before": 100 * passed / mails, "now": 100 * late_passed / late, "mails": late})
+    return sorted(drops, key=lambda d: -d["mails"])
+
+
+def _fresh(db, domain, found) -> list[dict]:
+    """Failing senders that appeared lately. Needs reports from the time before, otherwise every sender is new."""
+    at = now()
+    if not db.execute("SELECT 1 FROM reports WHERE domain=? AND begin<?", (domain, at - 2 * NEW)).fetchone():
+        return []
+    # Names of servers are kept long enough to recognise a sender over this time.
+    old = {key_of(r["ip"], r["host"]) for r in db.execute(
+        "SELECT DISTINCT x.ip, h.name AS host FROM records x JOIN reports r ON r.id=x.report LEFT JOIN hosts h ON h.ip=x.ip "
+        "WHERE r.domain=? AND r.end>=? AND r.begin<?", (domain, at - 45 * DAY, at - NEW))}
+    return [g for g in found if g["ask"] and not g["pending"] and g["failed"] >= max(20, 0.4 * g["mails"]) and g["sender"] not in old]
+
+
+def _names(items, text) -> str:
+    return ", ".join(map(text, items[:5])) + (f" and {len(items) - 5} more" if len(items) > 5 else "")
+
+
 def examine(db, domain, result) -> None:
     """Add findings that need the grouped senders."""
-    if found := [g for g in groups(db, domain) if spf_only(g)]:
-        listed = ", ".join(f"{g['sender']} ({g['mails']:,} mails)" for g in found[:5]) + (f" and {len(found) - 5} more" if len(found) > 5 else "")
+    everyone = groups(db, domain, result.facts.get("in_spf", ()))
+    # After a DNS change, the comparison in watch.py already names the senders and the likely cause.
+    if (drops := _drops(db, domain, everyone)) and not any(f["key"].startswith("watch:") for f in result.findings):
+        result.add("sender-drop", "mail", "high", "A sender that worked now fails" if len(drops) == 1 else f"{len(drops)} senders that worked now fail",
+                   _names(drops, lambda d: f"{d['sender']} fell from {d['before']:.0f} % to {d['now']:.0f} %") + ". This compares the latest three days "
+                   "of reports with the weeks before. AEGIS saw no change in your DNS that explains it.",
+                   "Ask who runs this sender what changed. Common causes are a new signing key that is not published, a new server, or a new "
+                   "service that changes mails after signing.")
+    if fresh := _fresh(db, domain, everyone):
+        failed = sum(g["failed"] for g in fresh)
+        result.add("sender-new", "mail", "high" if failed >= max(100, 0.01 * sum(g["mails"] for g in everyone)) else "medium",
+                   "A new sender fails DMARC" if len(fresh) == 1 else f"{len(fresh)} new senders fail DMARC",
+                   _names(fresh, lambda g: f"{g['sender']} ({g['failed']:,} failing mails)") + ". Seen for the first time in the last 14 days.",
+                   "Decide on the Senders page whether this mail is yours. If it is, set the service up for your domain. If it is not, "
+                   "somebody forges your domain.")
+    if found := [g for g in everyone if spf_only(g)]:
+        listed = _names(found, lambda g: f"{g['sender']} ({g['mails']:,} mails)")
         result.add("sender-spf-only", "mail", "medium",
                    ("A sender passes" if len(found) == 1 else f"{len(found)} senders pass") + " DMARC only through SPF",
                    f"{listed}. This mail has no valid DKIM signature of your domain.",
@@ -197,7 +270,7 @@ def examine(db, domain, result) -> None:
 
 # --- the next step for the policy --------------------------------------------------------------
 
-SERIOUS = ("spf-", "dkim-", "watch:", "dmarc-multiple", "dmarc-invalid", "rua-", "reports-stopped")
+SERIOUS = ("sender-drop", "spf-", "dkim-", "watch:", "dmarc-multiple", "dmarc-invalid", "rua-", "reports-stopped")
 NEXT = {"none": "quarantine", "quarantine": "reject"}
 
 

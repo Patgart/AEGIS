@@ -198,6 +198,19 @@ def test_reporters_are_trusted_one_by_one(admin):
     assert "All trusted" in admin.post("/mailboxes/1/trust", data={"trusted": "yes"}).text
 
 
+def test_senders_as_a_file(admin):
+    store, now = admin.app_.state.store, web.now()
+    sync.add_domain(store, "example.com")
+    with store.db() as db:
+        sync.save_report(db, None, "example.com", {
+            "policy_domain": "example.com", "org": "r", "report_id": "1", "begin": now - 9, "end": now, "policy": {"p": "none"}, "records": [
+                {"ip": ip, "count": 4, "disposition": None, "dkim_aligned": True, "spf_aligned": False, "header_from": None, "dkim": [], "spf": []}
+                for ip in ("8.8.8.8", "=1+1")]})
+    r = admin.get("/domains/example.com/senders.csv")
+    assert r.headers["content-type"].startswith("text/csv") and "attachment" in r.headers["content-disposition"]
+    assert "8.8.8.0/24,Google LLC (United States),,4,4,0,0,4,1,8.8.8.8" in r.text and "\n'=1+1," in r.text
+
+
 def test_alert_settings(admin, monkeypatch):
     sent = []
     monkeypatch.setattr(web.alerts, "send", lambda c, to, *_: sent.append((c["password"], to)))

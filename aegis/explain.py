@@ -43,6 +43,10 @@ WHY = {
                   "and is returned in the end.",
     "spf-misses-sender": "Mail from these servers passed because SPF allowed them. Now receivers see them as not permitted. "
                          "With a strict DMARC policy, mail without a DKIM signature goes to spam or is refused.",
+    "sender-drop": "Mail that receivers used to accept as yours no longer proves that it is yours. With a strict policy it goes to spam or is "
+                   "refused, and people notice only when answers stay away.",
+    "sender-new": "Either somebody in your company started a service that sends as you and is not set up for it, or somebody forges your "
+                  "domain. The first needs a repair before you choose a stricter policy, the second is what that policy stops.",
     "sender-spf-only": "SPF checks which server delivered a mail. When somebody forwards it, another server delivers it and SPF fails. "
                        "A DKIM signature stays valid. Without it, a stricter policy puts forwarded mail of this sender into spam or refuses it.",
     "dkim-missing": "Receivers read this key from DNS to check the signature on your mail. Without the key every signature counts as "
@@ -93,6 +97,9 @@ POINTS = (
      "network path can switch the encryption off. It is optional and does not influence DMARC."),
     ("mail", "TLS reports", (), ("TLS-RPT",),
      "With a TLS-RPT record, other servers report to you when an encrypted delivery failed. It is optional and useful together with MTA-STS."),
+    ("mail", "Mail keeps passing", ("sender-drop", "sender-new"), (),
+     "AEGIS compares the latest three days of reports with the weeks before, for each sender on its own. It also tells you when a sender "
+     "that nobody has seen before fails."),
     ("mail", "Reports arrive", ("reports-stopped",), (),
      "AEGIS notices when reports came regularly and then stop, for example because the mailbox is full or the rua address was changed."),
     ("names", "Names lead to living targets", ("dead",), (),
@@ -158,7 +165,7 @@ def _no_evidence(title, facts) -> str:
         return "No sender seen yet"
     if title == "DKIM keys" and not facts.get("dkim"):
         return "No key seen yet"
-    if title == "Reports arrive" and seen.get("days", 0) < 15:
+    if title in ("Reports arrive", "Mail keeps passing") and seen.get("days", 0) < 15:
         return "Too few reports to tell"
     return ""
 

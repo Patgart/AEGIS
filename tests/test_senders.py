@@ -226,6 +226,53 @@ def test_advice_uses_only_trusted_reporters(store, site):
     assert step["state"] == "wait" and step["untrusted"] and step["ask"] == 0
 
 
+def test_a_working_sender_that_starts_to_fail(store, site):
+    report(store, "8.8.1.7", 100, days=range(6, 40))
+    report(store, "9.9.9.9", 100, days=range(6, 40))
+    site.look()
+    assert "sender-drop" not in keys(store)
+    report(store, "9.9.9.9", 100, days=[1, 2, 3])
+    with store.db() as db:
+        db.execute("INSERT INTO reports (id, domain, policy_domain, org, report_id, begin, end, policy) VALUES (9999,?,?,'x','x',?,?,'{}')",
+                   (D, D, int(time.time()) - 2 * DAY, int(time.time()) - DAY))
+        db.execute("INSERT INTO records (report, ip, count, dkim_aligned, spf_aligned) VALUES (9999,'8.8.1.7',30,0,0)")
+    step = site.look()[1]
+    with store.db() as db:
+        f = db.execute("SELECT * FROM findings WHERE key='sender-drop'").fetchone()
+    assert f["severity"] == "high" and "mailer.net fell from 100 % to 0 %" in f["text"] and "9.9.9" not in f["text"]
+    assert any("now fails" in t for t in step["todo"])
+    site.decide("mailer.net", "gateway")
+    site.look()
+    assert "sender-drop" not in keys(store)
+
+
+def test_a_new_failing_sender(store, site):
+    report(store, "8.8.1.7", 100, days=range(1, 20))
+    report(store, "8.8.5.5", 50, ok=False, days=[1, 2, 3])
+    site.look()
+    assert "sender-new" not in keys(store), "without older reports every sender looks new"
+    report(store, "8.8.1.8", 100, days=range(20, 40))
+    report(store, "8.8.6.6", 50, ok=False, days=range(1, 40))
+    site.look()
+    with store.db() as db:
+        text = db.execute("SELECT text FROM findings WHERE key='sender-new'").fetchone()["text"]
+    assert "8.8.5.0/24 (150 failing mails)" in text and "8.8.6" not in text
+    site.decide("8.8.5.0/24", "foreign")
+    site.look()
+    assert "sender-new" not in keys(store)
+
+
+def test_repair_names_the_cause(store, site):
+    report(store, "8.8.1.7", 50, ok=False, dkim=[("mailer.net", "x", "pass")])
+    report(store, "8.8.5.5", 50, ok=False, dkim=[(D, "s1", "fail")])
+    report(store, "9.9.9.9", 50, ok=False, spf=[("bounce.other.org", "pass")])
+    report(store, "8.8.6.6", 50, ok=False)
+    found, _ = site.look()
+    for sender, words in {"mailer.net": "signs with mailer.net", "8.8.5.0/24": "no longer fits", "9.9.9.0/24": "uses bounce.other.org",
+                          "8.8.6.0/24": "SPF does not allow"}.items():
+        assert words in found[sender]["repair"], sender
+
+
 def test_sender_without_signature(store, site):
     now = int(time.time()) - DAY
     with store.db() as db:

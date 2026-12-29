@@ -1,6 +1,8 @@
 """Web interface. Pages are rendered on the server and work without JavaScript."""
 
+import csv
 import hashlib
+import io
 import ipaddress
 import json
 import logging
@@ -846,6 +848,26 @@ def create_app(data_dir=None, secrets_dir=None) -> FastAPI:
         return domain_page(request, row, "senders", current, senders=found, known={g["sender"]: g for g in found}, choices=senders.DECISIONS,
                            large=large, small=small, flow=flow.picture(name, networks), networks_date=origin.as_of())
 
+    @app.get("/domains/{name}/senders.csv")
+    def download_senders(name: str, me=Depends(user)):
+        domain(name, me)
+        with store.db() as db:
+            found = known_senders(db, name, domain_state(name))
+
+        def safe(value):
+            """A spreadsheet would run a text that starts like a formula."""
+            return "'" + value if isinstance(value, str) and value.startswith(("=", "+", "-", "@", "\t", "\r")) else value
+
+        text = io.StringIO()
+        table = csv.writer(text)
+        table.writerow(["Sender", "Networks", "Role", "Mails", "Pass DMARC", "Fail DMARC", "SPF aligned", "DKIM aligned", "Addresses", "Largest addresses"])
+        for g in sorted(found, key=lambda g: -g["mails"]):
+            role = senders.DECISIONS["gateway"] if g["gateway"] else senders.DECISIONS.get(g["decision"], "Not decided" if g["ask"] else "")
+            table.writerow(map(safe, [g["sender"], "; ".join(g["networks"]), role, g["mails"], g["passed"], g["failed"], g["spf"], g["dkim"],
+                                      g["count"], " ".join(g["ips"])]))
+        return Response("\ufeff" + text.getvalue(), media_type="text/csv; charset=utf-8",
+                        headers={"Content-Disposition": f'attachment; filename="aegis-senders-{name}.csv"'})
+
     @app.get("/domains/{name}/dns")
     def show_dns(request: Request, name: str, me=Depends(user)):
         row, current = domain(name, me), domain_state(name)
@@ -934,6 +956,7 @@ def create_app(data_dir=None, secrets_dir=None) -> FastAPI:
                 db.execute("DELETE FROM decisions WHERE domain=? AND sender=?", (name, sender))
             else:
                 raise HTTPException(400, "This sender or choice does not exist.")
+        monitor.request(name)  # some findings depend on the decision
         return go(f"/domains/{name}/senders")
 
     @app.post("/domains/{name}/names")

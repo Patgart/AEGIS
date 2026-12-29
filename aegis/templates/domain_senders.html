@@ -13,7 +13,7 @@
 <p>The service can add a banner or replace links. That breaks the DKIM signature, so this mail needs none, and a failure here does not mean that something is set up wrong.</p>
 {% if g.spf %}<p><b>A pass here does not prove that a mail is genuine.</b> Your SPF record allows the servers of this service, so a forged mail in your name can pass on its way back too. Only the first check, when the mail arrived, can tell.</p>{% endif %}
 <p>Your own mail server decides about this mail. In Microsoft 365, enter the service as a trusted ARC sealer{% if g.sealer %} (<code>{{ g.sealer }}</code>){% endif %}, so that the result of the first check counts. AEGIS cannot see this setting.</p>{% endif %}
-{% if g.decision == "own" %}<p><b>How to repair:</b> let this service sign its mail with DKIM for {{ d.name }}. That also survives forwarding. If it cannot, let it use an address in {{ d.name }} as the technical sender (Return-Path) and add its servers to SPF.</p>{% endif %}
+{% if g.decision == "own" %}<p><b>How to repair:</b> {% if g.repair %}{{ g.repair }}{% else %}let this service sign its mail with DKIM for {{ d.name }}. That also survives forwarding.{% endif %}</p>{% endif %}
 {% if g.pending %}<p class="muted">AEGIS is looking up the name of this sender. You can decide in a few minutes.</p>
 {% else %}<form class="inline" method="post" action="/domains/{{ d.name }}/senders"><input type="hidden" name="sender" value="{{ g.sender }}">
 {% if g.decision %}<button class="small" name="decision" value="undo" aria-label="Undo the decision for {{ g.sender }}">Undo</button><small>Decided by {{ g.by }}</small>
@@ -43,6 +43,7 @@
 </svg></div>{% endif %}
 
 <h2>Senders by network</h2>
+<p><a href="/domains/{{ d.name }}/senders.csv">Download all senders as a CSV file</a></p>
 {% macro inside(n) %}{% for s in n.senders[:20] %}{% set g = known.get(s.sender) %}<li>{{ s.sender }}{% if g and g.gateway %} <span class="tag info">{{ choices.gateway }}</span>{% elif g and g.decision %} <span class="tag info">{{ choices[g.decision] }}</span>{% elif g and g.ask %} <span class="tag warn">Not decided</span>{% endif %}
 <small>{% if n.senders|length > 1 %}{{ "{:,}".format(s.mails) }} {{ "mail" if s.mails == 1 else "mails" }}, {{ pct(s.passed, s.mails) }} pass, {% endif %}{{ s.count }} {{ "address" if s.count == 1 else "addresses" }}: {{ s.ips|join(", ") }}{{ " and others" if s.count > 5 }}</small></li>{% endfor %}
 {% if n.senders|length > 20 %}<li><small>{{ n.senders|length - 20 }} smaller senders are not shown.</small></li>{% endif %}{% endmacro %}

@@ -102,6 +102,7 @@ def test_proof_opens_only_that_domain(site):
     home = anna.get("/").text
     assert "one.com" in home and "two.com" not in home
     assert anna.get("/domains/two.com").status_code == anna.get("/domains/none.com").status_code == 404
+    assert anna.get("/domains/two.com/senders.csv").status_code == 404
     for view in web.VIEWS:
         assert anna.get(f"/domains/two.com/{view}").status_code == 404
         assert view == "overview" or anna.get(f"/domains/one.com/{view}").status_code == 200
