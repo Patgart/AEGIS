@@ -1188,8 +1188,8 @@ def create_app(data_dir=None, secrets_dir=None) -> FastAPI:
         return page(request, "settings.html", status, **values)
 
     @app.get("/settings", dependencies=admin_only)
-    def settings(request: Request):
-        return settings_page(request)
+    def settings(request: Request, saved: str = ""):
+        return settings_page(request, saved=saved)
 
     @app.post("/settings", dependencies=admin_only)
     def save_settings(request: Request, servers: Annotated[str, Form()] = ""):
@@ -1198,10 +1198,10 @@ def create_app(data_dir=None, secrets_dir=None) -> FastAPI:
             if len(found) > 4:
                 raise ValueError
         except ValueError:
-            return settings_page(request, 400, servers=servers, error="Enter up to four IP addresses.")
+            return settings_page(request, 400, servers=servers, failed="dns", error="Enter up to four IP addresses.")
         store.set_setting("dns_servers", json.dumps(found))
         monitor.request()
-        return go("/")
+        return go("/settings?saved=dns#dns")
 
     @app.post("/settings/alerts", dependencies=admin_only)
     def save_alerts(request: Request, form: Annotated[dict, Depends(read_form)]):
@@ -1220,23 +1220,23 @@ def create_app(data_dir=None, secrets_dir=None) -> FastAPI:
                         "Alerts work. AEGIS now sends one message with all open critical and high problems, "
                         "and then only when something changes.\n")
         except ValueError as e:
-            return settings_page(request, 400, smtp=config, error=str(e))
+            return settings_page(request, 400, smtp=config, failed="alerts", error=str(e))
         except StepError as e:
-            return settings_page(request, 400, smtp=config, error=e.advice, detail=e.detail)
+            return settings_page(request, 400, smtp=config, failed="alerts", error=e.advice, detail=e.detail)
         alerts.save(store, config)
-        return go("/settings")
+        return go("/settings?saved=alerts#alerts")
 
     @app.post("/settings/versions", dependencies=admin_only)
     def save_versions(look: Annotated[str, Form()] = ""):
         store.set_setting("version_check", "on" if look == "yes" else "off")
-        return go("/settings")
+        return go("/settings?saved=versions#versions")
 
     @app.post("/settings/alerts/off", dependencies=admin_only)
     def alerts_off():
         alerts.save(store, None)
         with store.db() as db:
             db.execute("DELETE FROM alerts_sent")
-        return go("/settings")
+        return go("/settings?saved=alerts#alerts")
 
     return app
 

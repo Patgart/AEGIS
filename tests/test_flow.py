@@ -98,3 +98,8 @@ def test_small_networks_are_set_apart():
     found = [{"mails": m} for m in (100000, 500, 90, 3)]
     assert flow.split(found) == (found[:2], found[2:])
     assert len(flow.split([{"mails": 5}] * 30)[0]) == flow.LARGE and flow.split([]) == ([], [])
+
+
+def test_long_names_fit_into_their_box():
+    assert flow._shorten("Telefonica") == "Telefonica" and flow._shorten("unknown-reporter.example") == "unknown-reporter.example"
+    assert flow._shorten("CANON BUSINESS PROCESS SERVICES") == "CANON BUSINESS PR…"

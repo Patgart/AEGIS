@@ -2,7 +2,7 @@
 
 AEGIS is a self-hosted DMARC and DNS security monitor.
 
-**Version 0.18.2 is a beta version.** It reads DMARC reports from existing mailboxes without changing them, checks the DNS of your domains every hour and shows what to fix. It compares the reports for 14 days after each change and can send alerts by email, also when a working sender starts to fail, a new sender fails, or somebody changes an important DNS record. It shows the way of your mail over the sending networks to the receivers, explains for each sender how SPF and DKIM lead to its DMARC result, marks what changes in a record, explains each finding, lets you sort the senders and tells you when a stricter DMARC policy is safe. Other people can add their own domains after they prove control of them.
+**Version 0.18.3 is a beta version.** It reads DMARC reports from existing mailboxes without changing them, checks the DNS of your domains every hour and shows what to fix. It compares the reports for 14 days after each change and can send alerts by email, also when a working sender starts to fail, a new sender fails, or somebody changes an important DNS record. It shows the way of your mail over the sending networks to the receivers, explains for each sender how SPF and DKIM lead to its DMARC result, marks what changes in a record, explains each finding, lets you sort the senders and tells you when a stricter DMARC policy is safe. Other people can add their own domains after they prove control of them.
 
 ## Start
 

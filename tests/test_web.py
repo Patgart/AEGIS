@@ -389,3 +389,15 @@ def test_subdomains_stand_below_their_main_domain():
         ("a.com", False, False), ("mail.a.com", True, False), ("x.mail.a.com", True, False), ("alone.b.com", False, False),
         ("co.uk", False, False), ("example.co.uk", False, False), ("other.co.uk", False, False),
         ("z.net", None, True), ("news.z.net", True, False), ("shop.z.net", True, False)]
+
+
+def test_settings_answer_beside_the_form_that_was_sent(admin):
+    text = admin.post("/settings", data={"servers": "dns.google"}).text
+    assert text.index('id="dns"') < text.index("Enter up to four IP addresses") < text.index('id="versions"')
+    text = admin.post("/settings/alerts", data={"server": "?"}).text
+    assert text.index('id="alerts"') < text.index("Enter the name of the mail server")
+    text = admin.post("/settings", data={"servers": "9.9.9.9"}).text
+    assert text.index('id="dns"') < text.index(">Saved<") < text.index('id="versions"')
+    text = admin.post("/settings/versions", data={"look": "yes"}).text
+    assert text.index('id="versions"') < text.index(">Saved<") < text.index('id="alerts"')
+    assert ">Saved<" not in admin.get("/settings").text
