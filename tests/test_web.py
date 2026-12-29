@@ -93,17 +93,18 @@ def test_domain(admin):
     assert admin.post(f"/domains/{name}/names", data={"names": f"shop.{name}\r\nb.{name}"}).status_code == 200
     assert f"b.{name}\nshop.{name}" in admin.get(f"/domains/{name}/dns").text
     assert admin.post(f"/domains/{name}/delete").status_code == 400
-    assert name not in admin.post(f"/domains/{name}/delete", data={"confirm": "yes"}).text
+    assert f"{name} and its reports were removed" in admin.post(f"/domains/{name}/delete", data={"confirm": "yes"}).text
+    assert name not in admin.get("/").text
 
 
 def test_old_results_are_not_shown_as_good(admin):
     store, name = admin.app_.state.store, "xn--bcher-kva.example.com"
     admin.post("/domains", data={"name": name})
-    assert "Rejected" in wait_for(admin, f"/domains/{name}", "What to fix")
+    assert "Forged mail rejected" in wait_for(admin, f"/domains/{name}", "What to fix")
     with store.db() as db:
         db.execute("UPDATE domain_state SET checked_at=checked_at-20000")
     text = admin.get("/").text
-    assert "Rejected" not in text and "Not checked recently" in text
+    assert "Forged mail rejected" not in text and "Not checked recently" in text
 
 
 def test_dns_servers(admin):
@@ -397,7 +398,43 @@ def test_settings_answer_beside_the_form_that_was_sent(admin):
     text = admin.post("/settings/alerts", data={"server": "?"}).text
     assert text.index('id="alerts"') < text.index("Enter the name of the mail server")
     text = admin.post("/settings", data={"servers": "9.9.9.9"}).text
-    assert text.index('id="dns"') < text.index(">Saved<") < text.index('id="versions"')
+    assert text.index('id="dns"') < text.index(">Done<") < text.index('id="versions"')
     text = admin.post("/settings/versions", data={"look": "yes"}).text
-    assert text.index('id="versions"') < text.index(">Saved<") < text.index('id="alerts"')
-    assert ">Saved<" not in admin.get("/settings").text
+    assert text.index('id="versions"') < text.index(">Done<") < text.index('id="alerts"')
+    assert ">Done<" not in admin.get("/settings").text, "it is said only once"
+
+
+def test_wrong_entries_stay_beside_their_field(admin):
+    r = admin.post("/domains", data={"name": "not a domain"})
+    assert r.status_code == 400 and 'value="not a domain"' in r.text and "not a valid domain name" in r.text
+    name = "xn--bcher-kva.example.com"
+    assert "AEGIS now watches" in admin.post("/domains", data={"name": name}).text
+    wait_for(admin, f"/domains/{name}", "What to fix")
+    r = admin.post(f"/domains/{name}/names", data={"names": f"shop.{name} other.org"})
+    assert r.status_code == 400 and f"shop.{name}\nother.org" in r.text and "other.org is not below" in r.text
+    assert "refresh" not in r.text
+    r = admin.post("/users/invite", data={"email": "nobody", "role": "admin"})
+    assert r.status_code == 400 and 'value="nobody"' in r.text and '<option value="admin" selected>' in r.text
+
+
+def test_findings_on_the_start_page_are_folded(admin):
+    name = "xn--bcher-kva.example.com"
+    for record in f"_dmarc.{name}", name:
+        admin.dns.records.pop((record, "TXT"), None)
+    admin.dns.records[name, "TXT"] = ['"v=spf1 +all"']
+    admin.post("/domains", data={"name": name})
+    wait_for(admin, f"/domains/{name}", "What to fix")
+    text = admin.get("/").text
+    assert text.count("<li><details><summary>") >= 2 and "Why this matters" in text
+
+
+def test_actions_are_confirmed_once(admin):
+    name = "xn--bcher-kva.example.com"
+    admin.post("/domains", data={"name": name})
+    wait_for(admin, f"/domains/{name}", "What to fix")
+    for path, data, words in ((f"/domains/{name}/check", {"view": "dns"}, "check has started"), (f"/domains/{name}/names", {"names": ""}, "names are saved"),
+                              (f"/domains/{name}/use", {"use": "people"}, "use of the domain is saved"),
+                              (f"/domains/{name}/delete", {"confirm": "yes"}, "its reports were removed")):
+        r = admin.post(path, data=data)
+        assert r.status_code == 200 and words in r.text, path
+        assert words not in admin.get(r.url.path).text, path

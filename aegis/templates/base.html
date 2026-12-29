@@ -12,10 +12,10 @@
 <header>
   <a class="brand" href="/">AEGIS</a>
   {% if me %}
-  <nav aria-label="Main">{% if me.role == "admin" %}<a href="/users"{% if request.url.path == "/users" %} aria-current="page"{% endif %}>Users</a><a href="/settings"{% if request.url.path == "/settings" %} aria-current="page"{% endif %}>Settings</a>{% endif %}<a href="/account"{% if request.url.path == "/account" %} aria-current="page"{% endif %}>Account</a><form method="post" action="/logout"><button class="link">Sign out</button></form></nav>
+  <nav aria-label="Main"><a href="/"{% if request.url.path == "/" %} aria-current="page"{% endif %}>Overview</a>{% if me.role == "admin" %}<a href="/users"{% if request.url.path == "/users" %} aria-current="page"{% endif %}>Users</a><a href="/settings"{% if request.url.path == "/settings" %} aria-current="page"{% endif %}>Settings</a>{% endif %}<a href="/account"{% if request.url.path == "/account" %} aria-current="page"{% endif %}>Account</a><form method="post" action="/logout"><button class="link">Sign out</button></form></nav>
   {% endif %}
 </header>
-<main>{% block main %}{% endblock %}</main>
+<main>{% with place = "" %}{% include "note.html" %}{% endwith %}{% block main %}{% endblock %}</main>
 <footer>AEGIS {{ version }}, beta version. <a href="https://github.com/Patgart/AEGIS" rel="noreferrer">Source code and licence</a></footer>
 </body>
 </html>

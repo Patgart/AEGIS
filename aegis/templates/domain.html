@@ -19,8 +19,8 @@
 {% elif state.internal %}<p>Not checked.</p>
 {% else %}<p>Nothing was found in the parts AEGIS could check.</p>{% endif %}
 <p class="muted">Checked {{ state.checked_at|ago }}, then every hour.</p>
-{% if ask_use and d.use %}<details id="use"><summary>Used for: {{ uses[d.use]|lower }}</summary>
-{{ use_form() }}</details>{% endif %}
+{% if ask_use and d.use %}<div id="use">{% with place = "use" %}{% include "note.html" %}{% endwith %}<details><summary>Used for: {{ uses[d.use]|lower }}</summary>
+{{ use_form() }}</details></div>{% endif %}
 
 {% if step %}<h2 id="policy">Next step for the DMARC policy</h2>
 {% if step.state == "inherited" %}<p>This domain follows the policy of {{ step["from"] }}, which is {{ step.policy or "missing" }}. Change it there.</p>
@@ -39,6 +39,7 @@
 <ul>{% for t in step.todo %}<li>{{ t }}</li>{% endfor %}
 {% for m in step.untrusted %}<li>{% if me.role == "admin" %}<a href="/mailboxes/{{ m.id }}#trust">Choose the reporters you trust in {{ m.name }}</a>{% else %}An administrator must choose the trusted reporters in {{ m.name }}{% endif %}. They cover {{ pct(step.trusted, 1) }} of the mail so far, 95 % are needed.</li>{% endfor %}
 {% if step.ask %}<li><a href="/domains/{{ d.name }}/senders">Decide about {{ step.ask }} {{ "sender" if step.ask == 1 else "senders" }}</a>.</li>{% endif %}</ul>{% endif %}
+{% if ask > step.ask and not step.unused %}<p class="muted">{% set more = ask - step.ask %}In all reports, {{ ask }} {{ "sender needs" if ask == 1 else "senders need" }} your decision. {{ more }} of them {{ "counts" if more == 1 else "count" }} only in reports nobody has marked as trusted, and {{ "does" if more == 1 else "do" }} not hold back this step.</p>{% endif %}
 {% if step.mails %}<p>With {{ step.target }}, {{ "{:,}".format(step.failed) }} mails of the last 30 days would have {{ "gone to spam" if step.target == "quarantine" else "been refused" }}{% if step.failed %}:
 {% for key, label in (("own", "from senders you marked as yours"), ("gateway", "from your mail security service"), ("forwarder", "from forwarding"), ("foreign", "from senders that are not yours"), ("open", "from senders without a decision")) if step.lost.get(key) %}{{ "{:,}".format(step.lost[key]) }} {{ label }}{{ ", " if not loop.last }}{% endfor %}{% endif %}.</p>{% endif %}
 {% if step.silent %}<p>No mail passed DMARC in the last 30 days. If this domain never sends mail, <a href="#use">choose that</a>.</p>{% endif %}

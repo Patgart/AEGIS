@@ -1,4 +1,4 @@
-{% macro area(a) %}{% if not a %}<span class="tag info">Checking</span>{% else %}<span class="tag {{ {'ok': 'good', 'critical': 'bad', 'high': 'bad', 'medium': 'warn', 'unknown': 'info'}[a.state] }}">{{ a.text }}</span>{% endif %}{% endmacro %}
+{% macro area(a) %}{% if not a %}<span class="tag info">Checking</span>{% elif a.state == "ok" %}<span class="tag good">OK</span>{% if a.text != "OK" %}<br><small>{{ a.text }}</small>{% endif %}{% else %}<span class="tag {{ {'critical': 'bad', 'high': 'bad', 'medium': 'warn', 'unknown': 'info'}[a.state] }}">{{ a.text }}</span>{% endif %}{% endmacro %}
 {% macro finding(f, show_domain=false, here=false, inside=false) %}{% if not inside %}<li><span class="tag {{ 'warn' if f.severity == 'medium' else 'bad' }}">{{ f.severity|capitalize }}</span>
 {% endif %}<div>{% if show_domain %}<a href="/domains/{{ f.domain }}">{{ f.domain }}</a><br>{% endif %}{% if not inside %}<strong>{{ f.title }}</strong><br>{% endif %}{{ f.text }}
 {% if f.key|why %}<p><b>Why this matters:</b> {{ f.key|why }}</p>{% endif %}

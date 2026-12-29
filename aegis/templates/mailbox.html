@@ -48,6 +48,7 @@
 
 {% if m.enabled %}
 <h2 id="trust">Trust in these reports</h2>
+{% with place = "trust" %}{% include "note.html" %}{% endwith %}
 <p>The address for DMARC reports is public, so anybody can send a forged report to it, also under a known name. AEGIS shows all reports, but findings, alerts and advice use only those from reporters you trust.</p>
 {% if m.trusted %}<p><span class="tag good">All trusted</span> This includes reporters that appear later, so a forged report can raise an alert. Choosing them one by one is safer.</p>
 <form method="post" action="/mailboxes/{{ m.id }}/trust"><button class="quiet" name="trusted" value="">Choose reporters one by one</button></form>
