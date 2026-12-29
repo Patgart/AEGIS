@@ -3,7 +3,7 @@
 {% block view %}
 {% if chart %}<h2>Daily results</h2>
 {{ plots(chart) }}
-{% if chart.marks %}<p>DNS changes: {% for m in chart.marks %}<b>{{ m.n }}</b> on {{ m.day }}, {{ m.what|join(", ") }}{{ "; " if not loop.last }}{% endfor %}.</p>{% endif %}
+{% if chart.marks %}<p>DNS changes: {% for m in chart.marks %}<strong>{{ m.n }}</strong> on {{ m.day }}, {{ m.what|join(", ") }}{{ "; " if not loop.last }}{% endfor %}.</p>{% endif %}
 <p class="muted">Reports arrive one or two days later, so the latest days are incomplete.</p>
 {{ numbers(chart) }}
 {% endif %}

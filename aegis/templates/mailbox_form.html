@@ -5,8 +5,8 @@
 <input name="{{ name }}" type="{{ type }}" value="{{ v.get(name, '') if type != 'password' else '' }}" placeholder="{{ placeholder }}" {% if required %}required{% endif %} autocomplete="off" spellcheck="false">
 {% if hint %}<small>{{ hint }}</small>{% endif %}</label>
 {% endmacro %}
+{% block h1 %}{{ "Edit" if row else "Connect" }}: {{ kinds[kind] }}{% endblock %}
 {% block main %}
-<h1>{{ "Edit" if row else "Connect" }}: {{ kinds[kind] }}</h1>
 {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
 {% if kind == "graph" %}
 <h2>1. Create the app in Entra</h2>

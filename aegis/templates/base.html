@@ -5,17 +5,35 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 {% if refresh %}<meta http-equiv="refresh" content="5">{% endif %}
 <title>{% block title %}AEGIS{% endblock %}</title>
-<link rel="stylesheet" href="/static/style.css">
+<link rel="stylesheet" href="/static/style.css?v={{ version }}">
 <link rel="icon" href="/static/icon.svg">
+<script src="/static/app.js?v={{ version }}" defer></script>
 </head>
-<body>
-<header>
-  <a class="brand" href="/">AEGIS</a>
-  {% if me %}
-  <nav aria-label="Main"><a href="/"{% if request.url.path == "/" %} aria-current="page"{% endif %}>Overview</a>{% if me.role == "admin" %}<a href="/users"{% if request.url.path == "/users" %} aria-current="page"{% endif %}>Users</a><a href="/settings"{% if request.url.path == "/settings" %} aria-current="page"{% endif %}>Settings</a>{% endif %}<a href="/account"{% if request.url.path == "/account" %} aria-current="page"{% endif %}>Account</a><form method="post" action="/logout"><button class="link">Sign out</button></form></nav>
-  {% endif %}
-</header>
-<main>{% with place = "" %}{% include "note.html" %}{% endwith %}{% block main %}{% endblock %}</main>
-<footer>AEGIS {{ version }}, beta version. <a href="https://github.com/Patgart/AEGIS" rel="noreferrer">Source code and licence</a></footer>
+<body class="{{ "shell" if side }} {% block kind %}{% endblock %}">
+{% from "parts.html" import sign, wide_name %}
+{% macro logo() %}<svg class="logo" viewBox="0 0 32 32" aria-hidden="true"><path d="M16 2 4 7v8c0 8 5 13 12 15 7-2 12-7 12-15V7z"/></svg>AEGIS{% endmacro %}
+{% macro item(href, label) %}<a class="ni" href="{{ href }}"{% if request.url.path == href or href != "/" and request.url.path.startswith(href + "/") %} aria-current="{{ "page" if request.url.path == href else "true" }}"{% endif %}><span class="nn">{{ label }}</span>{{ caller() if caller else "" }}</a>{% endmacro %}
+{% include "signs.html" %}
+{% if side %}
+<div class="mbar"><a class="brand" href="/">{{ logo() }}</a><button type="button" popovertarget="menu">Menu</button></div>
+<nav class="side" id="menu" popover aria-label="Main"><a class="brand" href="/">{{ logo() }}</a>
+<div class="nscroll"><ul><li>{% call item("/", "Overview") %}{% if side.open %}<span class="ns">{{ side.open }} open</span>{% endif %}{% endcall %}</li></ul>
+<div class="nh">{% if side.count > 7 %}<label for="nfind">Domains</label>{% else %}<span>Domains</span>{% endif %}<span>{{ side.count }}</span></div>
+{% if side.count > 7 %}<input class="nfind js-only" id="nfind" type="search" placeholder="Find a domain" autocomplete="off" data-filter=".doms > li"><p class="nonav" id="nfind-none" hidden>No domain has this name.</p>{% endif %}
+<ul class="doms">{% for r in side.rows %}<li{% if r.below %} class="sub"{% endif %} data-text="{{ r.name }}">{% if r.missing %}<div class="gone">{{ wide_name(r.name) }}</div>{% else %}{% call item("/domains/" ~ r.name, wide_name(r.name)) %}{% if not r.checked_at %}<span class="ns" title="Not checked yet">{{ sign("unknown") }}<span class="vh">not checked yet</span></span>{% elif r.open %}<span class="ns" title="{{ r.open }} open, worst: {{ r.worst }}">{{ sign(r.worst) }}{{ r.open }}<span class="vh"> open, worst: {{ r.worst }}</span></span>{% else %}<span class="ns" title="No open issue">{{ sign("ok") }}<span class="vh">no open issue</span></span>{% endif %}{% endcall %}{% endif %}</li>{% else %}<li class="nonav">None added yet</li>{% endfor %}</ul>
+<div class="nh"><span>Set-up</span></div><ul>
+{% if me.role == "admin" %}<li>{% call item("/mailboxes", "Mailboxes") %}{% if side.boxes %}<span class="ns">{{ sign("medium") }}{{ side.boxes }}<span class="vh"> {{ "notice" if side.boxes == 1 else "notices" }}</span></span>{% endif %}{% endcall %}</li><li>{{ item("/users", "Users") }}</li><li>{{ item("/settings", "Settings") }}</li>{% endif %}
+<li>{{ item("/account", "Account") }}</li></ul></div>
+<form class="nfoot" method="post" action="/logout"><button>Sign out</button></form></nav>
+<main>
+<header class="ph"><div class="phr"><h1>{% block h1 %}AEGIS{% endblock %}</h1>{% block about %}{% endblock %}<div class="pa">{% block actions %}{% endblock %}</div></div>{% block tabs %}{% endblock %}</header>
+{% with place = "" %}{% include "note.html" %}{% endwith %}
+{% block plate %}{% endblock %}
+<div class="body">{% block main %}{% endblock %}</div>
+<footer>AEGIS {{ version }}, beta version. <a href="https://github.com/Patgart/AEGIS" rel="noreferrer">Source code and licence</a></footer></main>
+{% else %}
+<main class="narrow"><a class="brand" href="/">{{ logo() }}</a><h1>{{ self.h1() }}</h1>{% with place = "" %}{% include "note.html" %}{% endwith %}{{ self.main() }}</main>
+<footer class="narrow">AEGIS {{ version }}, beta version. <a href="https://github.com/Patgart/AEGIS" rel="noreferrer">Source code and licence</a></footer>
+{% endif %}
 </body>
 </html>

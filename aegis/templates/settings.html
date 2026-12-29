@@ -1,8 +1,8 @@
 {% extends "base.html" %}
 {% block title %}Settings - AEGIS{% endblock %}
+{% block h1 %}Settings{% endblock %}
 {% block main %}
 {% macro result(part) %}{% if error and failed == part %}<p class="error" role="alert">{{ error }}{% if detail %}<br><small>{{ detail }}</small>{% endif %}</p>{% elif note and note[1] == part %}<p role="status"><span class="tag good">Done</span> {{ note[0] }}</p>{% endif %}{% endmacro %}
-<h1>Settings</h1>
 <h2 id="dns">DNS servers</h2>
 {{ result("dns") }}
 <form method="post" action="/settings#dns">

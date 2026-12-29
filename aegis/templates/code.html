@@ -1,14 +1,12 @@
 {% extends "base.html" %}
 {% block title %}One-time code - AEGIS{% endblock %}
+{% block h1 %}{{ "Keep these recovery codes" if recovery else "Turn on one-time codes" if qr else "One-time code" }}{% endblock %}
 {% block main %}
-<div class="narrow">
 {% if recovery %}
-<h1>Keep these recovery codes</h1>
 <p>One-time codes are on. If you lose your phone, each of these codes signs you in once. They are not shown again.</p>
 <pre tabindex="0">{{ recovery|join("\n") }}</pre>
 <p><a class="button" href="/account">I have stored them</a></p>
 {% elif qr %}
-<h1>Turn on one-time codes</h1>
 {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
 <ol><li>Scan this with an authenticator app.</li><li>Enter the code that the app shows.</li></ol>
 <div class="qr" role="img" aria-label="QR code. The key below contains the same.">{{ qr|safe }}</div>
@@ -17,12 +15,10 @@
 <label>Code <input name="code" required inputmode="numeric" autocomplete="one-time-code" autofocus></label>
 <button>Turn on</button></form>
 {% else %}
-<h1>One-time code</h1>
 {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
 <form method="post" action="/login/code">
 <label>Code from your authenticator app <input name="code" required autocomplete="one-time-code" autofocus><small>Or one of your recovery codes</small></label>
 <button>Sign in</button></form>
 <p class="muted">If you lost both, an administrator can turn the codes off for you.</p>
 {% endif %}
-</div>
 {% endblock %}
