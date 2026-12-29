@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% from "parts.html" import sign %}
+{% block title %}Mailboxes - AEGIS{% endblock %}
+{% block h1 %}Mailboxes{% endblock %}
+{% block actions %}<a class="button quiet" href="/mailboxes/new">Add mailbox</a>{% endblock %}
+{% block main %}
+{% for i in system %}<p {% if i.level %}class="error" role="alert"{% endif %}><strong>{{ i.title }}.</strong> {{ i.text }} <a href="/mailboxes/{{ i.mailbox }}">Open the mailbox</a></p>{% endfor %}
+<p>AEGIS reads the DMARC reports from these mailboxes. It only reads them and changes nothing there.</p>
+{% if mailboxes %}
+<div class="scroll"><table class="dt">
+<thead><tr><th>Mailbox</th><th>Kind</th><th>State</th><th>Last read</th></tr></thead>
+<tbody>
+{% for m in mailboxes %}
+<tr><th><a href="/mailboxes/{{ m.id }}">{{ m.name }}</a></th><td data-l="Kind">{{ kinds[m.kind] }}</td>
+<td data-l="State">{% if m.progress %}<span class="tag info">Reading</span> {{ m.progress }}
+{% elif not m.test_result %}<span class="tag warn">Not tested</span>
+{% elif not m.enabled %}<span class="tag bad">Test failed</span>
+{% elif m.last_error %}<span class="tag bad">Cannot be read</span> {{ (m.last_error|loads).text }}
+{% elif m.last_ok %}<span class="tag good">OK</span>
+{% else %}<span class="tag info">Waiting</span>{% endif %}</td>
+<td data-l="Last read">{{ m.last_ok|ago }}</td></tr>
+{% endfor %}
+</tbody></table></div>
+{% else %}<p>Connect the mailbox that receives your DMARC reports.</p><p><a class="button" href="/mailboxes/new">Add mailbox</a></p>{% endif %}
+{% endblock %}

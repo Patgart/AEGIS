@@ -1,45 +1,60 @@
 {% extends "base.html" %}
+{% from "parts.html" import area, outcome, pct, bar, plots, numbers, issues, sign, sev, wide_name, copy %}
 {% block title %}Overview - AEGIS{% endblock %}
+{% block kind %}{{ "split" if findings }}{% endblock %}
+{% block h1 %}Overview{% endblock %}
+{% block actions %}{% if domains %}<a class="button quiet" href="/summary">Management overview</a>{% endif %}<a class="button quiet" href="#add">Add domain</a>{% endblock %}
+{% block plate %}
+<section class="plate" aria-label="State and next step"><div><h2>State</h2>
+{% if not domains %}<p class="big">{% if me.role == "admin" and not mailboxes %}AEGIS is not connected yet.{% else %}No domain has been added yet.{% endif %}</p>
+{% else %}{% set urgent = counts.critical + counts.high %}
+<p class="big">{% if counts.critical %}{{ counts.critical }} critical {{ "issue needs" if counts.critical == 1 else "issues need" }} you now.{% elif urgent %}{{ urgent }} important {{ "issue is" if urgent == 1 else "issues are" }} open.{% else %}Nothing critical or high was found in the parts AEGIS could check.{% endif %}</p>
+<p class="muted">{% if listed %}{% if counts.critical %}{{ counts.critical }} critical, {% endif %}{{ counts.high }} high and {{ counts.medium }} medium, in {{ troubled }} of {{ domains|length }} {{ "domain" if domains|length == 1 else "domains" }}. {% endif %}{% if total.mails %}<strong>{{ pct(total.passed, total.mails) }}</strong> of {{ "{:,}".format(total.mails) }} mails in the last 30 days pass DMARC, {{ "{:,}".format(total.mails - total.passed) }} fail.{% else %}No reports cover the last 30 days.{% endif %}</p>{% endif %}</div>
+<div><h2>Next step</h2>
+{% if me.role == "admin" and not mailboxes %}<p class="big">Connect the mailbox that receives your DMARC reports.</p><p class="muted">AEGIS only reads it.</p><p class="acts"><a class="button" href="/mailboxes/new">Add mailbox</a></p>
+{% elif not domains %}<p class="big">Add your first domain.</p><p class="muted">AEGIS then checks its DNS and sorts its reports.</p>
+{% elif first %}{% set place = (first.domain ~ first.key)|anchor %}<p class="big">{{ first.title }}</p><p class="muted">{{ wide_name(first.domain) }}</p>
+<p class="acts">{% if first.record %}{{ copy(first.record, "Copy the record", main=true) }}{% endif %}<a class="button quiet" href="{{ "/domains/" ~ first.domain if severity not in ("", first.severity) }}#{{ place }}">Read why</a></p>
+{% elif waiting and me.role == "admin" %}<p class="big">Decide about {{ waiting|length }} {{ "domain" if waiting|length == 1 else "domains" }} waiting for proof.</p>
+{% else %}<p class="big">Nothing to do at present.</p><p class="muted">AEGIS checks DNS every hour and tells you when something changes.</p>{% endif %}</div></section>
+{% for i in system %}<div class="limit"{% if i.level %} role="alert"{% endif %}>{{ sign("high" if i.level else "unknown") }}<p><strong>{{ i.title }}.</strong> {{ i.text }}{% if i.mailbox %} <a href="/mailboxes/{{ i.mailbox }}">Open the mailbox</a>{% endif %}</p></div>{% endfor %}
+{% if alert_error %}<div class="limit" role="alert">{{ sign("high") }}<p><strong>Alerts cannot be sent.</strong> {% if me.role == "admin" %}{{ alert_error.text }} <a href="/settings#alerts">Open the settings</a>{% else %}Ask your administrator.{% endif %}</p></div>{% endif %}
+{% if lost and me.role != "admin" %}<div class="limit" role="alert">{{ sign("high") }}<p><strong>Reports are not being read at the moment.</strong> Results about your mail are out of date. Ask your administrator.</p></div>{% endif %}
+{% endblock %}
 {% block main %}
-{% from "parts.html" import finding, area, outcome, pct, bar, plots, numbers %}
-{% for i in system %}<p {% if i.level %}class="error" role="alert"{% else %}class="muted"{% endif %}><strong>{{ i.title }}.</strong> {{ i.text }}{% if i.mailbox %} <a href="/mailboxes/{{ i.mailbox }}">Open the mailbox</a>{% endif %}</p>{% endfor %}
-{% if alert_error %}<p class="error" role="alert"><strong>Alerts cannot be sent.</strong> {% if me.role == "admin" %}{{ alert_error.text }} <a href="/settings#alerts">Open the settings</a>{% else %}Ask your administrator.{% endif %}</p>{% endif %}
-{% if lost and me.role != "admin" %}<p class="error" role="alert"><strong>Reports are not being read at the moment.</strong> Results about your mail are out of date. Ask your administrator.</p>{% endif %}
+{% if listed %}<div class="rest" aria-hidden="true"><p>Choose an issue to read why it matters and what to do.</p></div>
+<div class="sh"><h2>Issues</h2><p class="muted">Most urgent first</p></div>
+{% if listed > 1 %}<div class="tools">{% if findings|length > 5 %}<input class="js-only" id="ifind" type="search" placeholder="Filter by domain or word" aria-label="Filter the issues" autocomplete="off" data-filter="#issues > li">{% endif %}
+<nav class="seg" aria-label="Severity"><a href="/"{% if not severity %} aria-current="page"{% endif %}>All {{ listed }}</a>{% for s, n in counts.items() if n %}<a href="/?severity={{ s }}"{% if s == severity %} aria-current="page"{% endif %}>{{ sign(s) }}{{ s|capitalize }} {{ n }}</a>{% endfor %}</nav></div>{% endif %}
+{% if findings %}{{ issues(findings, true) }}<p class="none" id="ifind-none" hidden>No issue contains this.</p>{% else %}<p>No open issue has this severity.</p>{% endif %}
+{% if more %}<p class="muted">{{ more }} more are listed on the domain pages.</p>{% endif %}{% endif %}
+<h2 id="domains">Domains</h2>
 {% if domains %}
-<h1>Fix first</h1>
-{% if findings %}
-{% if findings|length > 1 %}<p class="muted">Open a line to read why it matters and what to do.</p>{% endif %}
-<ol class="folded">{% for f in findings %}<li><details{% if findings|length == 1 %} open{% endif %}><summary><span class="tag bad">{{ f.severity|capitalize }}</span> {{ f.title }} <small>{{ f.domain }}</small></summary>{{ finding(f, true, inside=true) }}</details></li>{% endfor %}</ol>
-{% if more %}<p class="muted">{{ more }} more are listed on the domain pages.</p>{% endif %}
-{% else %}<p>Nothing critical or high was found in the parts AEGIS could check.</p>{% endif %}
+<div class="scroll"><table class="dt">
+<thead><tr><th>Domain</th><th>Forgery<small>Can others send as us?</small></th><th>Mail<small>Is our mail set up right?</small></th><th>Names<small>Do names lead somewhere safe?</small></th><th>DNS<small>Is the zone healthy?</small></th><th class="num">Pass DMARC<small>30 days</small></th></tr></thead>
+<tbody>
+{% for d in rows %}{% if d.missing %}<tr><th colspan="6"><strong>{{ d.name }}</strong> <small>Main domain, not in this list</small></th></tr>{% else %}{% set s = states.get(d.name) %}
+<tr{% if d.below %} class="sub"{% endif %}><th><a href="/domains/{{ d.name }}">{{ d.name|replace(".", ".<wbr>"|safe) }}</a>{% set policy = s.facts.dmarc.policy if s and s.facts.dmarc else "" %}{% if policy %}<br><small>Policy: {{ policy }}{% if d.goal == "reached" %}, goal reached{% elif d.goal %}, goal: {{ d.goal }}{% endif %}</small>{% endif %}{% set c = changed.get(d.name) %}{% if c %}<br><small>DNS changed {{ c.at|ago }}{% if outcome(c.outcome|loads) %}, {{ outcome(c.outcome|loads) }}{% endif %}</small>{% endif %}</th>
+{% for key, label in (("forgery", "Forgery"), ("mail", "Mail"), ("names", "Names"), ("dns", "DNS")) %}<td data-l="{{ label }}">{{ area(s.areas.get(key) if s else none) }}</td>{% endfor %}
+<td class="num" data-l="Pass DMARC">{% if d.mails %}{{ pct(d.passed, d.mails) }}{{ bar(d.passed, d.mails) }}<small>{{ "{:,}".format(d.mails - d.passed) }} of {{ "{:,}".format(d.mails) }} mails fail</small>{% else %}no data{% endif %}</td></tr>{% endif %}
+{% endfor %}
+</tbody></table></div>
+<p class="muted">The pass rate includes forged mail, so a low rate can also mean that others misuse the domain. It counts all reports, also from reporters nobody has marked as trusted.</p>
 {% endif %}
-{% if domains|length > 1 and total.mails %}<h1>All mail</h1>
-<p><strong>{{ pct(total.passed, total.mails) }}</strong> of {{ "{:,}".format(total.mails) }} mails in the last 30 days pass DMARC, {{ "{:,}".format(total.mails - total.passed) }} fail.</p>
-{% if chart %}<details><summary>Details for all {{ domains|length }} domains</summary>
+
+
+{% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+<form class="inline" id="add" method="post" action="/domains#add">
+<label class="grow">Domain <input name="name" value="{{ typed }}" placeholder="example.com" required{% if error %} aria-invalid="true"{% endif %}></label><button>Add domain</button>
+</form>
+{% if domains|length > 1 and total.mails and chart %}<h2>All mail</h2>
+{% if chart %}<details><summary>Mail per day and how it passes, for all {{ domains|length }} domains</summary>
 {% if total.passed %}<div class="scroll"><table><thead><tr><th>Mail that passes</th><th class="num">Mails</th><th class="num">Share</th></tr></thead><tbody>
 {% for label, note, n in (("SPF and DKIM", "the safest", total.both), ("Only DKIM", "also survives forwarding", total.dkim - total.both), ("Only SPF", "fails when somebody forwards it", total.spf - total.both)) %}<tr><th>{{ label }}<br><small>{{ note }}</small></th><td class="num">{{ "{:,}".format(n) }}</td><td class="num">{{ pct(n, total.passed) }}</td></tr>{% endfor %}
 </tbody></table></div>{% endif %}
 {{ plots(chart) }}
 <p class="muted">Reports arrive one or two days later, so the latest days are incomplete.{% if total.again %} The charts also count {{ "{:,}".format(total.again) }} mails that your mail security service only handed back to you. The numbers above leave them out.{% endif %}</p>
 {{ numbers(chart) }}</details>{% endif %}
-{% endif %}
-<div class="head"><h1 id="domains">Domains</h1>{% if domains %}<a class="button quiet" href="/summary">Management overview</a>{% endif %}</div>
-{% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
-<form class="inline" method="post" action="/domains#domains">
-<label class="grow">Domain <input name="name" value="{{ typed }}" placeholder="example.com" required{% if error %} aria-invalid="true"{% endif %}></label><button>Add domain</button>
-</form>
-{% if domains %}
-<div class="scroll"><table>
-<thead><tr><th>Domain</th><th>Forgery<small>Can others send as us?</small></th><th>Mail<small>Is our mail set up right?</small></th><th>Names<small>Do names lead somewhere safe?</small></th><th>DNS<small>Is the zone healthy?</small></th><th class="num">Pass DMARC<small>30 days</small></th><th>Last change</th></tr></thead>
-<tbody>
-{% for d in rows %}{% if d.missing %}<tr><td colspan="7"><strong>{{ d.name }}</strong> <small>Main domain, not in this list</small></td></tr>{% else %}{% set s = states.get(d.name) %}
-<tr><td{% if d.below %} class="below"{% endif %}><a href="/domains/{{ d.name }}">{{ d.name|replace(".", ".<wbr>"|safe) }}</a>{% set policy = s.facts.dmarc.policy if s and s.facts.dmarc else "" %}{% if policy %}<br><small>Policy: {{ policy }}{% if d.goal == "reached" %}, goal reached{% elif d.goal %}, goal: {{ d.goal }}{% endif %}</small>{% endif %}</td>
-{% for key in ("forgery", "mail", "names", "dns") %}<td>{{ area(s.areas.get(key) if s else none) }}</td>{% endfor %}
-<td class="num">{% if d.mails %}{{ pct(d.passed, d.mails) }}{{ bar(d.passed, d.mails) }}<small>{{ "{:,}".format(d.mails - d.passed) }} of {{ "{:,}".format(d.mails) }} mails fail</small>{% else %}no data{% endif %}</td>
-<td>{% set c = changed.get(d.name) %}{% if c %}{{ c.at|ago }}<br><small>{{ outcome(c.outcome|loads) }}</small>{% else %}none seen{% endif %}</td></tr>{% endif %}
-{% endfor %}
-</tbody></table></div>
-<p class="muted">The pass rate includes forged mail, so a low rate can also mean that others misuse the domain. It counts all reports, also from reporters nobody has marked as trusted.</p>
 {% endif %}
 
 {% if waiting %}
@@ -65,23 +80,4 @@
 </tbody></table></div>
 {% endif %}
 
-{% if me.role == "admin" %}
-<div class="head"><h1>Mailboxes</h1><a class="button" href="/mailboxes/new">Add mailbox</a></div>
-{% if mailboxes %}
-<div class="scroll"><table>
-<thead><tr><th>Mailbox</th><th>Kind</th><th>State</th><th>Last read</th></tr></thead>
-<tbody>
-{% for m in mailboxes %}
-<tr><td><a href="/mailboxes/{{ m.id }}">{{ m.name }}</a></td><td>{{ kinds[m.kind] }}</td>
-<td>{% if m.progress %}<span class="tag info">Reading</span> {{ m.progress }}
-{% elif not m.test_result %}<span class="tag warn">Not tested</span>
-{% elif not m.enabled %}<span class="tag bad">Test failed</span>
-{% elif m.last_error %}<span class="tag bad">Cannot be read</span> {{ (m.last_error|loads).text }}
-{% elif m.last_ok %}<span class="tag good">OK</span>
-{% else %}<span class="tag info">Waiting</span>{% endif %}</td>
-<td>{{ m.last_ok|ago }}</td></tr>
-{% endfor %}
-</tbody></table></div>
-{% else %}<p>Connect the mailbox that receives your DMARC reports. AEGIS only reads it.</p>{% endif %}
-{% endif %}
 {% endblock %}

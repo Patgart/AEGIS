@@ -1,9 +1,9 @@
 {% extends "base.html" %}
 {% from "parts.html" import finding, permission, lookups, compared %}
 {% block title %}Try a change - AEGIS{% endblock %}
+{% block h1 %}Try a change{% endblock %}
 {% block main %}
 <p class="back"><a href="/">All domains</a> / <a href="/domains/{{ d.name }}">{{ d.name }}</a></p>
-<h1>Try a change</h1>
 <p>AEGIS shows what a record would do to your domain and to the mail of the last 30 days. It publishes nothing.</p>
 <nav class="tabs" aria-label="Record">{% for r in records %}<a href="/domains/{{ d.name }}/try?kind={{ r.kind }}&amp;name={{ r.name|urlencode }}"{% if r.kind == kind and r.name == name %} aria-current="page"{% endif %}>{{ r.kind }}{% if r.kind == "DKIM" %} {{ r.name.split("._domainkey.")[0] }}{% endif %}</a>{% endfor %}</nav>
 {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}

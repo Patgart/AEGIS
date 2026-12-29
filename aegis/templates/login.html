@@ -1,8 +1,7 @@
 {% extends "base.html" %}
 {% block title %}{{ "Set up" if setup else "Sign in" }} - AEGIS{% endblock %}
+{% block h1 %}{{ "Create the administrator" if setup else "Sign in" }}{% endblock %}
 {% block main %}
-<div class="narrow">
-<h1>{{ "Create the administrator" if setup else "Sign in" }}</h1>
 {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
 <form method="post" action="{{ '/setup' if setup else '/login' }}">
 {% if setup %}
@@ -13,5 +12,4 @@
 {% if setup %}<small>At least 12 characters</small>{% endif %}</label>
 <button>{{ "Create" if setup else "Sign in" }}</button>
 </form>
-</div>
 {% endblock %}

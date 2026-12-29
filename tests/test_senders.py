@@ -612,4 +612,13 @@ def test_page_explains_why_the_two_numbers_of_senders_differ(tmp_path, monkeypat
         assert "Decide about 1 sender<" in text and "In all reports, 2 senders need your decision. 1 of them counts only" in text
         r = c.post(f"/domains/{D}/senders", data={"sender": "8.8.5.0/24", "decision": "foreign"})
         assert f"8.8.5.0/24 is now marked: {senders.DECISIONS['foreign']}" in r.text
+        both = ["8.8.5.0/24", "5.5.5.0/24"]
+        assert "2 senders are now marked: Ours" in c.post(f"/domains/{D}/senders", data={"sender": both, "decision": "own"}).text
+        assert c.post(f"/domains/{D}/senders", data={"sender": [*both, "unknown.net"], "decision": "foreign"}).status_code == 400
+        assert c.post(f"/domains/{D}/senders", data={"decision": "own"}).status_code == 400
+        with store.db() as db:
+            assert {(r["sender"], r["decision"]) for r in db.execute("SELECT * FROM decisions")} == {(s, "own") for s in both}, "one wrong sender changes nothing"
+        assert "The decisions about 2 senders were undone" in c.post(f"/domains/{D}/senders", data={"sender": both, "decision": "undo"}).text
+        text = c.get(f"/domains/{D}?policy=reject").text
+        assert 'id="map"' in text and "failing mails would be refused" in text and "AEGIS publishes nothing" in text
     server.close()

@@ -435,7 +435,7 @@ def test_wrong_entries_stay_beside_their_field(admin):
     assert r.status_code == 400 and 'value="nobody"' in r.text and '<option value="admin" selected>' in r.text
 
 
-def test_findings_on_the_start_page_are_folded(admin):
+def test_issues_on_the_start_page_are_folded(admin):
     name = "xn--bcher-kva.example.com"
     for record in f"_dmarc.{name}", name:
         admin.dns.records.pop((record, "TXT"), None)
@@ -443,7 +443,11 @@ def test_findings_on_the_start_page_are_folded(admin):
     admin.post("/domains", data={"name": name})
     wait_for(admin, f"/domains/{name}", "What to fix")
     text = admin.get("/").text
-    assert text.count("<li><details><summary>") >= 2 and "Why this matters" in text
+    assert text.count('<details name="issue"') >= 2 and text.count('<details name="issue" open') == 1 and "Why this matters" in text
+    first = re.search(r'class="panel" id="(\w+)"', text)[1]
+    assert f'id="{first}"' in admin.get(f"/domains/{name}").text, "links from the overview to an issue also work on the page of the domain"
+    only = admin.get("/?severity=high").text
+    assert 'class="irow"><span class="sev g-high"' in only and 'class="irow"><span class="sev g-medium"' not in only
 
 
 def test_actions_are_confirmed_once(admin):

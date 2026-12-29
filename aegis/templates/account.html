@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Account - AEGIS{% endblock %}
+{% block h1 %}{{ me.name }}{% endblock %}
 {% block main %}
-<h1>{{ me.name }}</h1>
 <h2>Email alerts</h2>
 {% if not me.email %}<p>This account has no email address. An administrator sets the address for alerts under Settings.</p>
 {% else %}<p>{% if me.alerts %}<span class="tag good">On</span>{% else %}<span class="tag info">Off</span>{% endif %} for {{ me.email }}, about {{ "all domains" if me.role == "admin" else "your domains" }}.{% if not smtp_on %} AEGIS cannot send yet, because no mail server is set.{% endif %}</p>

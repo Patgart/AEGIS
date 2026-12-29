@@ -49,10 +49,7 @@ def collect(db, names=None) -> list[dict]:
              "latest": db.execute("SELECT max(end) FROM reports WHERE domain=?", (name,)).fetchone()[0],
              "findings": [dict(f) for f in db.execute(f"SELECT * FROM findings WHERE domain=? ORDER BY {ORDER}", (name,))]}
         s["serious"] = [f for f in s["findings"] if f["severity"] != "medium"]
-        unknown = s["areas"].get("forgery", {}).get("state") == "unknown" and not policy
-        s["protection"] = ("info", "Not known yet") if not checked or s["internal"] or unknown else PROTECTION.get(policy, PROTECTION[""])
-        if s["checked"] and not s["internal"] and (hole := next((h for h in HOLES if any(f["key"] == h[0] for f in s["findings"])), None)):
-            s["protection"] = hole[1:]
+        s["protection"] = protection(s)
         s["incoming"] = incoming.short(facts)
         roles = [g["decision"] or ("open" if g["ask"] else "own" if g["passed"] else "") for g in found if not g["gateway"]]
         s["roles"] = {key: roles.count(key) for key in ("own", "forwarder", "foreign", "open")}
@@ -60,6 +57,16 @@ def collect(db, names=None) -> list[dict]:
         s["needs"] = bool(s["next"] == "act" or s["serious"] or s["ask"])
         result.append(s)
     return result
+
+
+def protection(s) -> tuple[str, str]:
+    """(tag, words): what happens to forged mail today. Never better than what AEGIS could check."""
+    policy = s["facts"].get("dmarc", {}).get("policy", "")
+    unknown = s["areas"].get("forgery", {}).get("state") == "unknown" and not policy
+    if not s["checked"] or s["internal"] or unknown:
+        return "info", "Not known yet"
+    keys = {f["key"] for f in s["findings"]}
+    return next((h[1:] for h in HOLES if h[0] in keys), PROTECTION.get(policy, PROTECTION[""]))
 
 
 def next_step(s) -> tuple[str, str]:

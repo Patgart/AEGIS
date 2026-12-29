@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Users - AEGIS{% endblock %}
+{% block h1 %}Users{% endblock %}
 {% block main %}
-<h1>Users</h1>
 {% if link and renew %}<h2>New password for {{ link_for }}</h2>
 <p>Send this link to the person yourself. It works once, for 7 days, and is not shown again.</p>
 <pre class="wrap" tabindex="0">{{ link }}</pre>{% endif %}

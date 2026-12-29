@@ -1,4 +1,4 @@
-"""Web interface. Pages are rendered on the server and work without JavaScript."""
+"""Web interface. Pages are rendered on the server and work without JavaScript. app.js only adds copy buttons and filtering while typing."""
 
 import csv
 import hashlib
@@ -27,7 +27,7 @@ from fastapi.templating import Jinja2Templates
 from itsdangerous import BadSignature, URLSafeTimedSerializer
 from starlette.middleware.sessions import SessionMiddleware
 
-from . import __version__, alerts, backups, chart, checks, claims, codes, compare, explain, flow, incoming, names, news, origin, senders, status, sync, trial, watch, weekly
+from . import __version__, alerts, backups, chart, checks, claims, codes, compare, explain, flow, incoming, mailmap, names, news, origin, senders, status, sync, trial, watch, weekly
 from .connectors import connect
 from .connectors.base import StepError
 from .connectors.graph import new_certificate
@@ -54,7 +54,7 @@ HOST = re.compile(r"[A-Za-z0-9]([A-Za-z0-9.-]{0,251}[A-Za-z0-9])?")
 GUID = re.compile(r"[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}")
 FOLDER = re.compile(r"[^\x00-\x1f'\"`$‘’‚‛“”„]*")  # also goes into the PowerShell shown to the administrator
 MIN_PASSWORD = 12
-CSP = "default-src 'none'; style-src 'self'; img-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
+CSP = "default-src 'none'; style-src 'self'; script-src 'self'; font-src 'self'; img-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
 
 class Hasher:
     """Each hash needs 64 MB, so only a few run at once. Otherwise many sign-in attempts could use up the memory."""
@@ -91,7 +91,24 @@ def _ago(value):
     return f"{minutes // 60} h ago" if minutes < 2880 else f"{minutes // 1440} days ago"
 
 
-templates.env.filters.update(time=_time, day=lambda v: _time(v, "%Y-%m-%d"), ago=_ago, loads=lambda v: json.loads(v or "null"), why=explain.why, tags=explain.tags)
+RECORD = re.compile(r'(\S+)\s+(TXT|CNAME|MX|TLSA|CAA|NS|DS|A|AAAA)\s+(\S.*)')
+
+
+def record_parts(text):
+    """[(name, type, value)] as the forms of DNS providers ask for them, or nothing if a line is no complete record."""
+    found = [RECORD.fullmatch(line.strip()) for line in (text or "").strip().splitlines()]
+    if not found or not all(found):
+        return []
+    # A long text in several quoted parts stays as it is.
+    return [(m[1], m[2], m[3][1:-1] if m[2] == "TXT" and re.fullmatch(r'"[^"]*"', m[3]) else m[3]) for m in found]
+
+
+def anchor(text) -> str:
+    """A short name for a place on a page. The names of senders contain signs that do not fit into an address."""
+    return "s" + hashlib.sha256(text.encode()).hexdigest()[:10]
+
+
+templates.env.filters.update(record_parts=record_parts, anchor=anchor, time=_time, day=lambda v: _time(v, "%Y-%m-%d"), ago=_ago, loads=lambda v: json.loads(v or "null"), why=explain.why, tags=explain.tags)
 templates.env.globals.update(kinds=KINDS, marked=compare.marked, version=__version__)
 
 
@@ -199,6 +216,7 @@ def ps(text: str) -> str:
     return "'" + re.sub("(['‘’‚‛])", r"\1\1", text) + "'"
 
 
+LISTED = 200  # issues on the overview; more would make the page slow, and the domain pages have them all
 VIEWS = {"overview": "Overview", "senders": "Senders", "dns": "DNS", "incoming": "Incoming mail", "reports": "Reports", "manage": "Manage"}
 
 
@@ -291,7 +309,20 @@ def create_app(data_dir=None, secrets_dir=None) -> FastAPI:
                 me = db.execute("SELECT * FROM users WHERE id=? AND session_epoch=?",
                                 (request.session["user"], request.session.get("epoch"))).fetchone()
         note = request.session.pop("note", None)
-        return templates.TemplateResponse(request, template, {"me": me, "note": note, **values}, status_code=status)
+        return templates.TemplateResponse(request, template, {"me": me, "note": note, "side": side(me) if me else None, **values}, status_code=status)
+
+    def side(me) -> dict:
+        """What the navigation shows on every page: the domains with their open issues, and whether a mailbox needs attention."""
+        with store.db() as db:
+            mine = claims.allowed(db, me)
+            rows = [dict(r) for r in db.execute(
+                "SELECT d.name, count(f.key) AS open, min(CASE f.severity WHEN 'critical' THEN 0 WHEN 'high' THEN 1 WHEN 'medium' THEN 2 END) AS worst, "
+                "s.checked_at FROM domains d LEFT JOIN findings f ON f.domain=d.name LEFT JOIN domain_state s ON s.domain=d.name GROUP BY d.name")
+                    if mine is None or r["name"] in mine]
+        for r in rows:
+            r["worst"] = checks.SEVERITIES[r["worst"]] if r["open"] else ""
+        boxes = sum(bool(i.get("mailbox")) for i in alerts.system_items(store)) if me["role"] == "admin" else 0
+        return {"rows": families(rows), "count": len(rows), "open": sum(r["open"] for r in rows), "boxes": boxes}
 
     def tell(request, text, place=""):
         """The next page says once what happened, at the top or in one of its sections."""
@@ -549,10 +580,10 @@ def create_app(data_dir=None, secrets_dir=None) -> FastAPI:
     # --- overview ------------------------------------------------------------------------
 
     @app.get("/")
-    def overview(request: Request, me=Depends(user)):
-        return overview_page(request, me)
+    def overview(request: Request, severity: str = "", me=Depends(user)):
+        return overview_page(request, me, severity=severity if severity in checks.SEVERITIES else "")
 
-    def overview_page(request, me, status=200, error="", typed=""):
+    def overview_page(request, me, status=200, error="", typed="", severity=""):
         since = now() - 30 * 86400
         with store.db() as db:
             mailboxes = db.execute("SELECT * FROM mailboxes ORDER BY name").fetchall()
@@ -569,7 +600,7 @@ def create_app(data_dir=None, secrets_dir=None) -> FastAPI:
             states = {r["domain"]: state(r) for r in db.execute("SELECT * FROM domain_state")}
             # With max(), SQLite takes the other columns from the same row.
             changed = {r["domain"]: dict(r) for r in db.execute("SELECT domain, max(at) AS at, outcome FROM dns_changes GROUP BY domain")}
-            findings = db.execute(f"SELECT * FROM findings WHERE severity IN ('critical','high') ORDER BY {ORDER}").fetchall()
+            findings = db.execute(f"SELECT * FROM findings ORDER BY {ORDER}").fetchall()
             back = senders.returned(db)
             mine = claims.allowed(db, me)
             waiting = db.execute("SELECT c.*, u.name AS person FROM claims c JOIN users u ON u.id=c.user_id "
@@ -594,7 +625,10 @@ def create_app(data_dir=None, secrets_dir=None) -> FastAPI:
             findings = [f for f in findings if f["domain"] in mine]
             mailboxes, unclaimed, system = [], [], []
         return page(request, "overview.html", status, error=error, typed=typed, mailboxes=mailboxes, domains=domains, rows=families(domains), unclaimed=unclaimed, states=states,
-                    changed=changed, findings=findings[:10], more=len(findings[10:]), total=total, chart=graph, system=system, lost=lost, waiting=waiting,
+                    changed=changed, total=total,
+                    first=findings[0] if findings else None, counts={s: sum(f["severity"] == s for f in findings) for s in checks.SEVERITIES}, severity=severity,
+                    findings=(shown := [f for f in findings if severity in ("", f["severity"])])[:LISTED], more=len(shown[LISTED:]), listed=len(findings),
+                    troubled=len({f["domain"] for f in findings}), chart=graph, system=system, lost=lost, waiting=waiting,
                     alert_error=json.loads(store.setting("alert_error") or "null"),
                     # A reload would lose the entry.
                     refresh=not error and (any(m["progress"] for m in mailboxes) or any(
@@ -624,6 +658,13 @@ def create_app(data_dir=None, secrets_dir=None) -> FastAPI:
                     chart=chart.daily(db, one or seen, now(), 30), at=now(), since=since)
 
     # --- mailboxes -----------------------------------------------------------------------
+
+    @app.get("/mailboxes", dependencies=admin_only)
+    def list_mailboxes(request: Request):
+        with store.db() as db:
+            rows = db.execute("SELECT * FROM mailboxes ORDER BY name").fetchall()
+        return page(request, "mailboxes.html", mailboxes=rows, system=[i for i in alerts.system_items(store) if i.get("mailbox")],
+                    refresh=any(m["progress"] for m in rows))
 
     def mailbox(mailbox_id):
         with store.db() as db:
@@ -862,7 +903,7 @@ def create_app(data_dir=None, secrets_dir=None) -> FastAPI:
             db.execute(f"UPDATE tls_reports AS r SET vouched={incoming.TLS_TRUSTED} WHERE mailbox_id=?", (mailbox_id,))
             db.execute("DELETE FROM mailboxes WHERE id=?", (mailbox_id,))
         tell(request, f"The connection {row['name']} was removed. Its reports stay.")
-        return go("/")
+        return go("/mailboxes")
 
     @app.get("/mailboxes/{mailbox_id}/result.txt", dependencies=admin_only)
     def result(mailbox_id: int):
@@ -993,7 +1034,7 @@ def create_app(data_dir=None, secrets_dir=None) -> FastAPI:
         return senders.groups(db, name, current["facts"].get("in_spf", ()) if current else ())
 
     @app.get("/domains/{name}")
-    def show_domain(request: Request, name: str, me=Depends(user)):
+    def show_domain(request: Request, name: str, policy: str = "", me=Depends(user)):
         row, current = domain(name, me), domain_state(name)
         with store.db() as db:
             findings = db.execute(f"SELECT * FROM findings WHERE domain=? ORDER BY {ORDER}", (name,)).fetchall()
@@ -1007,7 +1048,11 @@ def create_app(data_dir=None, secrets_dir=None) -> FastAPI:
         ask_use = bool(current and current["checked_at"] and not current["internal"] and (no_spf or not step or step["state"] != "inherited"))
         unused = ask_use and no_spf and not row["use"] and senders.looks_unused(current, found)
         receives = bool(servers) and any(v.split()[-1] != "." for v in json.loads(servers["value"] or "[]"))
-        return domain_page(request, row, "overview", current, findings=findings, ask_use=ask_use, unused=unused, receives=receives, step=step,
+        about = {"facts": current["facts"] if current else {}, "areas": current["areas"] if current else {}, "internal": bool(current and current["internal"]),
+                 "checked": bool(current and current["checked_at"]), "findings": findings, "step": step}
+        return domain_page(request, row, "overview", current, findings=findings, protection=status.protection(about), next_step=status.next_step(about),
+                           counts={s: sum(f["severity"] == s for f in findings) for s in checks.SEVERITIES},
+                           map=mailmap.picture(found, dmarc, policy), choices=senders.DECISIONS, handed=again[0], ask_use=ask_use, unused=unused, receives=receives, step=step,
                            np_record=senders.record_with_np(dmarc["record"]) if dmarc else "", ask=sum(g["ask"] for g in found),
                            mails=sum(g["mails"] for g in found) - again[0], passed=sum(g["passed"] for g in found) - again[1],
                            again=again[0], uses=senders.USES, untrusted=sum(g["untrusted"] for g in found))
@@ -1054,7 +1099,7 @@ def create_app(data_dir=None, secrets_dir=None) -> FastAPI:
             found, networks = known_senders(db, name, current), flow.networks(db, name, now())
         large, small = flow.split(networks)
         return domain_page(request, row, "senders", current, senders=found, known={g["sender"]: g for g in found}, choices=senders.DECISIONS,
-                           large=large, small=small, flow=flow.picture(name, networks), networks_date=origin.as_of())
+                           large=large, small=small, ask=sum(g["ask"] for g in found), flow=flow.picture(name, networks), networks_date=origin.as_of())
 
     @app.get("/domains/{name}/senders.csv")
     def download_senders(name: str, me=Depends(user)):
@@ -1174,19 +1219,24 @@ def create_app(data_dir=None, secrets_dir=None) -> FastAPI:
         return try_page(request, row, kind, name, value, result=result, values=values)
 
     @app.post("/domains/{name}/senders")
-    def decide_sender(request: Request, name: str, sender: Annotated[str, Form()], decision: Annotated[str, Form()], me=Depends(user)):
+    def decide_sender(request: Request, name: str, decision: Annotated[str, Form()], sender: Annotated[list[str], Form()] = [], me=Depends(user)):
         domain(name, me)
+        if not sender:
+            raise HTTPException(400, "Select at least one sender first.")
         with store.db() as db:
             known = {key: label for g in senders.groups(db, name) for key, label in
                      ((g["sender"], g["sender"]), *((p["key"], p["label"]) for p in g["parts"]))}
-            if decision in senders.DECISIONS and sender in known:
-                db.execute("INSERT OR REPLACE INTO decisions VALUES (?,?,?,?,?)", (name, sender, decision, me["name"], now()))
+            if decision in senders.DECISIONS and all(one in known for one in sender):
+                db.executemany("INSERT OR REPLACE INTO decisions VALUES (?,?,?,?,?)", [(name, one, decision, me["name"], now()) for one in sender])
             elif decision == "undo":
-                db.execute("DELETE FROM decisions WHERE domain=? AND sender=?", (name, sender))
+                db.executemany("DELETE FROM decisions WHERE domain=? AND sender=?", [(name, one) for one in sender])
             else:
                 raise HTTPException(400, "This sender or choice does not exist.")
-        label = known.get(sender, "this sender")
-        tell(request, f"The decision about {label} was undone." if decision == "undo" else f"{label} is now marked: {senders.DECISIONS[decision]}.")
+        labels = list(dict.fromkeys(known.get(one, "this sender") for one in sender))
+        what = labels[0] if len(labels) == 1 else f"{len(labels)} senders"
+        about = "The decision" if len(labels) == 1 else "The decisions"
+        tell(request, f"{about} about {what} {'was' if len(labels) == 1 else 'were'} undone." if decision == "undo" else
+             f"{what} {'is' if len(labels) == 1 else 'are'} now marked: {senders.DECISIONS[decision]}.")
         monitor.request(name)  # some findings depend on the decision
         return go(f"/domains/{name}/senders")
 

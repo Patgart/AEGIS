@@ -1,28 +1,33 @@
 {% extends "domain_base.html" %}
-{% from "parts.html" import finding, area, outcome, pct, permission, compared %}
+{% from "parts.html" import area, pct, bar, permission, compared, record, issues, sign, copy, wide_name %}
+{% block kind %}{{ "split" if findings and state and state.checked_at }}{% endblock %}
+{% block plate %}{% if state and state.checked_at %}{% set urgent = findings and findings[0].severity != "medium" %}
+<section class="plate" aria-label="State and next step"><div><h2>State</h2><p class="big">{{ protection[1] }}.</p>
+<p class="muted">{% if mails %}<strong>{{ pct(passed, mails) }}</strong> of {{ "{:,}".format(mails) }} mails in the last 30 days pass DMARC.{% if again %} Another {{ "{:,}".format(again) }} mails are left out, because your mail security service only handed them back to you.{% endif %} <a href="/domains/{{ d.name }}/senders">{% if ask %}{{ ask }} {{ "sender needs" if ask == 1 else "senders need" }} your decision{% else %}See who sends them{% endif %}</a>{% else %}No reports cover the last 30 days.{% endif %}</p></div>
+<div><h2>Next step</h2>
+{% if urgent %}{% set f = findings[0] %}<p class="big">{{ f.title }}</p><p class="acts">{% if f.record %}{{ copy(f.record, "Copy the record", main=true) }}{% endif %}<a class="button quiet" href="#{{ (f.domain ~ f.key)|anchor }}">Read why</a></p>
+{% else %}<p class="big">{{ next_step[1] }}</p>{% if step and step.state != "done" %}<p class="acts"><a class="button quiet" href="#{{ "use" if step.state == "choose" else "policy" }}">{{ "Choose" if step.state == "choose" else "Open" }}</a></p>{% endif %}{% endif %}</div></section>
+{% if untrusted %}<div class="limit">{{ sign("unknown") }}<p>{{ "{:,}".format(untrusted) }} mails are known only from reporters nobody has marked as trusted. Findings and alerts leave them out.</p></div>{% endif %}
+{% endif %}{% endblock %}
 {% block view %}
 {% macro use_form() %}<form class="inline" method="post" action="/domains/{{ d.name }}/use"><label>Use <select name="use" required>{% if not d.use and not unused %}<option value="">Choose</option>{% endif %}{% for key, label in uses.items() %}<option value="{{ key }}"{% if key == (d.use or (unused and "none")) %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label><button class="quiet">{{ "Confirm" if unused else "Save" }}</button></form>
 <p class="muted">Goal by use: quarantine if people write with it, reject if only systems send or nobody does. If several apply, choose people.</p>{% endmacro %}
 {% if not state or not state.checked_at %}<p><span class="tag info">Checking</span> The first check takes up to a minute.</p>
 {% else %}
-<dl class="areas">{% for key, label in (("forgery", "Forgery"), ("mail", "Mail"), ("names", "Names"), ("dns", "DNS")) %}
-{% set a = state.areas.get(key) %}<div><dt><a href="/domains/{{ d.name }}/dns#{{ key }}">{{ label }}</a></dt><dd>{{ area(a) }}{% for reason in a.reasons if not state.internal %}<br><small>{{ reason }}</small>{% endfor %}</dd></div>{% endfor %}</dl>
-{% if mails %}<p><strong>{{ pct(passed, mails) }}</strong> of {{ "{:,}".format(mails) }} mails in the last 30 days pass DMARC.{% if again %} <small>Another {{ "{:,}".format(again) }} mails are left out, because your mail security service only handed them back to you.</small>{% endif %} <a href="/domains/{{ d.name }}/senders">{% if ask %}{{ ask }} {{ "sender needs" if ask == 1 else "senders need" }} your decision{% else %}See who sends them{% endif %}</a>{% if untrusted %}<br><small>{{ "{:,}".format(untrusted) }} mails are known only from reporters nobody has marked as trusted. Findings and alerts leave them out.</small>{% endif %}</p>
-{% else %}<p>No reports cover the last 30 days.</p>{% endif %}
 {% if ask_use and not d.use %}<h2 id="use">What is this domain used for?</h2>
 {% if unused %}<p><span class="tag info">Suggestion</span> It never sends mail. There is no SPF record, and AEGIS has seen no mail that could be yours{% if not mails %}, but it has no reports of the last 30 days either{% endif %}.{% if receives %} The domain can receive mail, so check that nobody replies from it.{% endif %} AEGIS uses this only after you confirm it, and then shows records that block all mail from this domain.</p>
 {% else %}<p>AEGIS needs this to choose the right records and the right goal.</p>{% endif %}
 {{ use_form() }}{% endif %}
 <h2>What to fix</h2>
-{% if findings %}{% if findings|length > 1 %}<p class="muted">Open a line to read why it matters and what to do.</p>{% endif %}
-<ul class="folded">{% for f in findings %}<li><details{% if findings|length == 1 %} open{% endif %}><summary><span class="tag {{ 'warn' if f.severity == 'medium' else 'bad' }}">{{ f.severity|capitalize }}</span> {{ f.title }}</summary>{{ finding(f, here=true, inside=true) }}</details></li>{% endfor %}</ul>
+{% if findings %}{{ issues(findings) }}<div class="rest" aria-hidden="true"><p>Choose an issue to read why it matters and what to do.</p></div>
 {% elif state.internal %}<p>Not checked.</p>
 {% else %}<p>Nothing was found in the parts AEGIS could check.</p>{% endif %}
 <p class="muted">Checked {{ state.checked_at|ago }}, then every hour.</p>
 {% if ask_use and d.use %}<div id="use">{% with place = "use" %}{% include "note.html" %}{% endwith %}<details><summary>Used for: {{ uses[d.use]|lower }}</summary>
 {{ use_form() }}</details></div>{% endif %}
 
-{% if step %}<h2 id="policy">Next step for the DMARC policy</h2>
+{% if step %}<h2 id="policy">The way to a strict policy</h2>
+{% if step.state not in ("inherited", "choose") %}{% set goal = step.target or step.policy %}<ol class="scale">{% for p, words in (("none", "Only watches"), ("quarantine", "Failing mail goes to spam"), ("reject", "Failing mail is refused")) %}<li{% if p == step.policy %} class="now"{% elif p == goal %} class="goal"{% endif %}><strong>{{ p }}{% if p == step.policy %}, now{% elif p == goal %}, {{ "goal" if step.state == "done" else "next" }}{% endif %}</strong><span>{{ words }}</span></li>{% endfor %}</ol>{% endif %}
 {% if step.state == "inherited" %}<p>This domain follows the policy of {{ step["from"] }}, which is {{ step.policy or "missing" }}. Change it there.</p>
 {% elif step.state == "done" and step.policy == "quarantine" %}<p><span class="tag good">Reached</span> Quarantine is the right goal here. With reject, mail that your people write to mailing lists could be lost. If some systems send a lot of mail, give them a subdomain of their own and use reject there.</p>
 {% elif step.state == "done" %}<p><span class="tag good">Reject</span> This is the strictest policy. Receivers refuse forged mail. Keep an eye on new senders.</p>
@@ -46,6 +51,7 @@
 {% if step.sp %}<p class="muted">Subdomains keep their own policy, sp={{ step.sp }}.</p>{% endif %}
 {% endif %}
 {% endif %}
+{% if map %}{% include "map.html" %}{% endif %}
 {% set np = state.facts.np %}{% if np and np.state in ("ready", "look") and state.facts.dmarc %}<h2 id="np">Protect invented subdomains</h2>
 <p><span class="tag info">Recommended</span> Forgers can use a name that does not exist, such as invoice.{{ d.name }}. At present the policy for such names is {{ np.now }}. With np=reject, receivers that follow the present standard refuse this mail, whatever your other policy is. Older receivers ignore np.</p>
 {% if np["names"] %}<p>In the reports of the last 90 days, failing mail came from {{ np["names"]|length }} {{ "name" if np["names"]|length == 1 else "names" }} without any DNS record. <strong>If one of them belongs to your own systems, repair it first.</strong> Otherwise this is what np=reject stops.</p>
@@ -53,5 +59,8 @@
 {% else %}<p>In the reports of the last 90 days, no failing mail came from such a name, so nothing of yours would be lost.</p>{% endif %}
 <details><summary>Show the record</summary>{{ compared("_dmarc." ~ d.name ~ ". TXT \"" ~ state.facts.dmarc.record ~ "\"", "_dmarc." ~ d.name ~ ". TXT \"" ~ np_record ~ "\"") }}
 {% if step and step.state == "ready" %}<p class="muted">This is apart from the next step above. To do both, add np=reject to that record.</p>{% endif %}</details>{% endif %}
+<h2>What AEGIS checks</h2>
+<dl class="facts">{% for key, label, about in (("forgery", "Forgery", "Can others send as us?"), ("mail", "Mail", "Is our mail set up right?"), ("names", "Names", "Do names lead somewhere safe?"), ("dns", "DNS", "Is the zone healthy?")) %}
+{% set a = state.areas.get(key) %}<div><dt><a href="/domains/{{ d.name }}/dns#{{ key }}">{{ label }}</a><small>{{ about }}</small></dt><dd>{{ area(a) }}{% for reason in a.reasons if not state.internal %}<br><small>{{ reason }}</small>{% endfor %}</dd></div>{% endfor %}</dl>
 {% endif %}
 {% endblock %}

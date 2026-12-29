@@ -1,7 +1,8 @@
 {% extends "base.html" %}
 {% block title %}{{ m.name }} - AEGIS{% endblock %}
+{% block h1 %}{{ m.name }}{% endblock %}
+{% block actions %}<a class="button quiet" href="/mailboxes/{{ m.id }}/edit">Edit</a>{% endblock %}
 {% block main %}
-<div class="head"><h1>{{ m.name }}</h1><a class="button quiet" href="/mailboxes/{{ m.id }}/edit">Edit</a></div>
 <p>{{ kinds[m.kind] }}, folder {{ c.folder or "inbox" }}{% if cert %}, certificate valid until {{ cert.expires|day }}{% endif %}</p>
 {% if m.last_error %}{% set e = m.last_error|loads %}
 <div class="error" role="alert"><strong>The last read failed.</strong> {{ e.text }}{% if e.detail %}<br><small>{{ e.detail }}</small>{% endif %}</div>{% endif %}

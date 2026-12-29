@@ -1,11 +1,11 @@
 {% extends "base.html" %}
-{% from "parts.html" import finding %}
+{% from "parts.html" import finding, record as published %}
 {% block title %}{{ c.domain }} - AEGIS{% endblock %}
+{% block h1 %}{{ c.domain }}{% endblock %}
 {% block main %}
-<h1>{{ c.domain }}</h1>
 <h2>Prove that you control this domain</h2>
 <p>Publish this record at your DNS provider. Then AEGIS shows you the reports and watches the domain.</p>
-<pre class="wrap" tabindex="0">{{ record }}</pre>
+{{ published(record) }}
 {% if looked == "missing" %}<p class="error" role="alert">The record is not there yet. New records can take some minutes, sometimes hours.</p>
 {% elif looked == "unknown" %}<p class="error" role="alert">DNS did not answer. Try again in a few minutes.</p>{% endif %}
 <form method="post" action="/claims/{{ c.domain }}/check"><button>Check now</button></form>
