@@ -226,3 +226,15 @@ def test_trying_a_change(site):
     assert r.status_code == 200 and "Do not publish this" in r.text and "<b> -all" not in r.text
     assert site.admin.post("/domains/one.com/try", data={**form, "name": "two.com"}).status_code == 404
     assert site.admin.post("/domains/one.com/try", data={"kind": "MX", "name": "one.com", "value": "x"}).status_code == 400
+
+
+def test_totals_count_only_domains_one_may_see(site):
+    for n, name in enumerate(("one.com", "two.com"), 1):
+        site.admin.post("/domains", data={"name": name})
+        report(site.store, name, f"192.0.2.{n}")
+    page = site.admin.get("/").text
+    assert "All mail" in page and "of 8 mails" in page and "Only DKIM" in page
+    anna = site.person("anna")
+    site.prove(anna, "one.com")
+    page = anna.get("/").text
+    assert "one.com" in page and "two.com" not in page and "of 8 mails" not in page

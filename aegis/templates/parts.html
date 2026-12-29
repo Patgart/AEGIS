@@ -14,3 +14,20 @@
 {% macro lookups(s) %}{% if s and s.entries is defined %}<details class="lookups"><summary><span class="tag {{ "bad" if s.lookups > 10 else "warn" if s.lookups > 8 else "good" }}">{{ "at least " if not s.certain }}{{ s.lookups }} of 10</span> DNS lookups</summary>
 {% if s.entries %}<ul>{% for e in s.entries %}<li class="d{{ [e.depth, 4]|min }}"><code>{{ e.text }}</code> {{ e.lookups }}{% if e.note %} <span class="tag warn">{{ e.note }}</span>{% endif %}</li>{% endfor %}</ul>
 <p class="muted">The number of an entry includes the entries inside it. ip4, ip6 and all need no lookup.</p>{% else %}<p>No entry of this record needs a lookup.</p>{% endif %}</details>{% endif %}{% endmacro %}
+{% macro plots(chart) %}{% for p in chart.panels %}<h3>{{ p.title }}</h3>
+<div class="scroll plot"><svg viewBox="0 0 {{ chart.width }} {{ chart.height }}" role="img" aria-label="{{ p.title }}. The table below has all numbers.">
+<line class="grid" x1="{{ chart.left }}" x2="{{ chart.width }}" y1="{{ chart.topline }}" y2="{{ chart.topline }}"/><line class="axis" x1="{{ chart.left }}" x2="{{ chart.width }}" y1="{{ chart.base }}" y2="{{ chart.base }}"/>
+<text x="{{ chart.left - 8 }}" y="{{ chart.topline + 4 }}" text-anchor="end">{{ p.top }}</text><text x="{{ chart.left - 8 }}" y="{{ chart.base }}" text-anchor="end">0</text>
+{% for t in chart.ticks %}<text x="{{ chart.left if t.at == "start" else chart.width if t.at == "end" else t.x }}" y="{{ chart.height - 4 }}" text-anchor="{{ t.at }}">{{ t.text }}</text>{% endfor %}
+{% for m in chart.marks %}<line class="mark" x1="{{ m.x }}" x2="{{ m.x }}" y1="{{ chart.topline }}" y2="{{ chart.base }}"/><text x="{{ m.x }}" y="11" text-anchor="middle">{{ m.n }}</text>{% endfor %}
+{% for b in p.bars %}<g>{% if b.path %}<path class="{{ p.kind }}" d="{{ b.path }}"/>{% endif %}<rect class="hit" x="{{ b.x }}" y="{{ chart.topline }}" width="{{ chart.slot }}" height="{{ chart.base - chart.topline }}"/><title>{{ b.tip }}</title></g>{% endfor %}
+</svg></div>{% endfor %}{% endmacro %}
+{% macro numbers(chart) %}<details><summary>Numbers as a table</summary><div class="scroll"><table><thead><tr><th>Day</th><th class="num">Mails</th><th class="num">Fail DMARC</th></tr></thead><tbody>
+{% for t in chart.table %}<tr><td>{{ t.day }}</td><td class="num">{{ "{:,}".format(t.mails) }}</td><td class="num">{{ "{:,}".format(t.failed) }}</td></tr>{% endfor %}</tbody></table></div></details>{% endmacro %}
+{% macro compared(old, new) %}{% set sides = marked(old, new) %}<dl class="compared"><dt>Now</dt><dd><pre class="wrap">{% for text, differs in sides[0] %}{% if differs %}<del>{{ text }}</del>{% else %}{{ text }}{% endif %}{% endfor %}</pre></dd>
+<dt>New</dt><dd><pre class="wrap" tabindex="0">{% for text, differs in sides[1] %}{% if differs %}<ins>{{ text }}</ins>{% else %}{{ text }}{% endif %}{% endfor %}</pre></dd></dl>{% endmacro %}
+{% macro path(g, domain) %}<details class="path"><summary>How its mail passes DMARC</summary>
+<div class="ways">{% for name, first, second, a, b in (("SPF", "The server may send", "For " ~ domain, g.sent, g.spf), ("DKIM", "The signature is valid", "By " ~ domain, g.sealed, g.dkim)) %}
+<div class="way"><b class="kind">{{ name }}</b><div>{{ first }}<strong>{{ pct(a, g.mails) }}</strong>{{ bar(a, g.mails) }}</div><span>and</span><div>{{ second }}<strong>{{ pct(b, g.mails) }}</strong>{{ bar(b, g.mails) }}</div></div>{% if loop.first %}<p>or</p>{% endif %}{% endfor %}
+<div class="sum">Passes DMARC<strong>{{ pct(g.passed, g.mails) }}</strong>{{ bar(g.passed, g.mails) }}</div></div>
+<p>{{ g.how }}</p></details>{% endmacro %}

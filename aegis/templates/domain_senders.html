@@ -1,5 +1,5 @@
 {% extends "domain_base.html" %}
-{% from "parts.html" import finding, area, outcome, pct %}
+{% from "parts.html" import finding, area, outcome, pct, path %}
 {% block view %}
 {% macro part_rows(g) %}<p>{{ pct(g.passed, g.mails) }} of its mail passes. {{ "This part fails" if g.parts|length == 1 else "These parts fail" }}, and a large provider can carry mail of strangers and of your own services alike. Judge by the names:</p>
 <ul class="parts">{% for p in g.parts %}<li><strong>From {{ p.from_ or "other names" }}</strong>{% if p.decision %} <span class="tag info">{{ choices[p.decision] }}</span>{% endif %} <span class="muted">{{ "{:,}".format(p.failed) }} mails fail</span>
@@ -12,6 +12,7 @@
 {% macro sender_row(g, choose) %}<li><div class="line"><strong>{{ g.sender }}</strong>{% if g.gateway %} <span class="tag info">{{ choices.gateway }}</span>{% elif g.decision %} <span class="tag info">{{ choices[g.decision] }}</span>{% endif %}
 <span class="muted">{{ "{:,}".format(g.mails) }} mails, {{ pct(g.passed, g.mails) }} pass, {{ "{:,}".format(g.failed) }} fail</span></div>
 <small>{{ g.count }} {{ "address" if g.count == 1 else "addresses" }}: {{ g.ips|join(", ") }}{{ " and others" if g.count > 5 }}{% if g.networks %}<br>Network: {{ g.networks|join(", ") }}{% endif %}</small>
+{{ path(g, d.name) }}
 {% if g.untrusted %}<p>{{ "{:,}".format(g.untrusted) }} of these mails are known only from reporters nobody has marked as trusted. Such reports can be forged.</p>{% endif %}
 {% if choose %}{% if g.mixed %}{{ part_rows(g) }}{% elif g.reason %}<p>{{ g.reason }}{% if g.signed %} Signed by {{ g.signed|join(", ") }}.{% endif %}{% if g.envelope %} Technical sender: {{ g.envelope|join(", ") }}.{% endif %}</p>{% endif %}
 {% if g.arc %}<p>Receivers accepted {{ "{:,}".format(g.arc) }} of the failing mails because of a valid ARC seal.</p>{% endif %}
@@ -56,7 +57,7 @@
 <h2>Senders by network</h2>
 <p><a href="/domains/{{ d.name }}/senders.csv">Download all senders as a CSV file</a></p>
 {% macro inside(n) %}{% for s in n.senders[:20] %}{% set g = known.get(s.sender) %}<li>{{ s.sender }}{% if g and g.gateway %} <span class="tag info">{{ choices.gateway }}</span>{% elif g and g.decision %} <span class="tag info">{{ choices[g.decision] }}</span>{% elif g and g.ask %} <span class="tag warn">Not decided</span>{% endif %}
-<small>{% if n.senders|length > 1 %}{{ "{:,}".format(s.mails) }} {{ "mail" if s.mails == 1 else "mails" }}, {{ pct(s.passed, s.mails) }} pass, {% endif %}{{ s.count }} {{ "address" if s.count == 1 else "addresses" }}: {{ s.ips|join(", ") }}{{ " and others" if s.count > 5 }}</small></li>{% endfor %}
+<small>{% if n.senders|length > 1 %}{{ "{:,}".format(s.mails) }} {{ "mail" if s.mails == 1 else "mails" }}, {{ pct(s.passed, s.mails) }} pass, {% endif %}{{ s.count }} {{ "address" if s.count == 1 else "addresses" }}: {{ s.ips|join(", ") }}{{ " and others" if s.count > 5 }}</small>{% if g and not g.ask and not g.check and not g.gateway and not g.settled %}{{ path(g, d.name) }}{% endif %}</li>{% endfor %}
 {% if n.senders|length > 20 %}<li><small>{{ n.senders|length - 20 }} smaller senders are not shown.</small></li>{% endif %}{% endmacro %}
 {% macro table(rows) %}<div class="scroll"><table class="networks"><thead><tr><th>Network</th><th class="num">Mails</th><th class="num">Pass DMARC</th><th class="num">SPF aligned</th><th class="num">DKIM aligned</th></tr></thead><tbody>
 {% for n in rows %}<tr><td><strong>{{ n.name }}</strong><br><small>{% if n.numbers %}{{ n.numbers[:3]|join(", ") }}{% if n.countries %} · {{ n.countries[:3]|join(", ") }}{{ " and others" if n.countries|length > 3 }}{% endif %}{% else %}Not in the list of networks{% endif %}</small>

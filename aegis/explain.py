@@ -85,6 +85,47 @@ WHY = {
 }
 
 
+TAGS = {
+    "v": "The version. It must come first.",
+    "p": "What receivers should do with failing mail.",
+    "sp": "The same for subdomains without a record of their own. Without it, they follow p.",
+    "np": "The same for subdomains that do not exist.",
+    "rua": "Where receivers send their daily reports, which AEGIS needs.",
+    "ruf": "Where receivers may send single failed mails. Hardly any do, and such reports can hold private content.",
+    "adkim": "How exactly the signing domain must match the From address.",
+    "aspf": "How exactly the technical sender must match the From address.",
+    "fo": "Which failures lead to a report about a single mail.",
+    "t": "Test mode.",
+    "psd": "Whether this is a public suffix, under which others register domains.",
+    "pct": "Once meant a share of the mail. The present standard has dropped it, but some receivers still obey it.",
+    "ri": "The wish for a time between reports. The present standard has dropped it.",
+    "rf": "The format of failure reports. The present standard has dropped it.",
+}
+SAYS = {
+    ("p", "none"): "Nothing happens to failing mail. You only get reports.",
+    ("p", "quarantine"): "Receivers should treat failing mail as suspicious, usually as spam.",
+    ("p", "reject"): "Receivers should refuse failing mail.",
+    ("sp", "none"): "Nothing happens to failing mail of subdomains.",
+    ("sp", "quarantine"): "Failing mail of subdomains should go to spam.",
+    ("sp", "reject"): "Failing mail of subdomains should be refused.",
+    ("adkim", "r"): "A signature of a subdomain counts too.",
+    ("adkim", "s"): "Only a signature of exactly the same domain counts.",
+    ("aspf", "r"): "A technical sender in a subdomain counts too.",
+    ("aspf", "s"): "Only a technical sender in exactly the same domain counts.",
+    ("t", "y"): "Test mode: receivers should apply the next weaker policy.",
+    ("t", "n"): "No test mode. The policy applies.",
+}
+
+
+def tags(record: str) -> list[tuple[str, str]]:
+    """The parts of a DMARC record, each with its meaning."""
+    found = []
+    for part in filter(None, (p.strip() for p in record.split(";"))):
+        name, _, value = (s.strip().lower() for s in part.partition("="))
+        found.append((part, SAYS.get((name, value)) or TAGS.get(name) or "Not part of the standard. Receivers ignore it."))
+    return found
+
+
 def why(key: str) -> str:
     return WHY.get(key.partition(":")[0], "")
 

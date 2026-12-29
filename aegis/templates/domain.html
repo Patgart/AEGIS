@@ -1,11 +1,11 @@
 {% extends "domain_base.html" %}
-{% from "parts.html" import finding, area, outcome, pct, permission %}
+{% from "parts.html" import finding, area, outcome, pct, permission, compared %}
 {% block view %}
 {% if not state or not state.checked_at %}<p><span class="tag info">Checking</span> The first check takes up to a minute.</p>
 {% else %}
 <dl class="areas">{% for key, label in (("forgery", "Forgery"), ("mail", "Mail"), ("names", "Names"), ("dns", "DNS")) %}
 {% set a = state.areas.get(key) %}<div><dt><a href="/domains/{{ d.name }}/dns#{{ key }}">{{ label }}</a></dt><dd>{{ area(a) }}{% for reason in a.reasons if not state.internal %}<br><small>{{ reason }}</small>{% endfor %}</dd></div>{% endfor %}</dl>
-{% if mails %}<p><strong>{{ pct(passed, mails) }}</strong> of {{ "{:,}".format(mails) }} mails in the last 30 days pass DMARC.{% if again %} <small>Another {{ "{:,}".format(again) }} mails are left out, because your mail security service only handed them back to you.</small>{% endif %} <a href="/domains/{{ d.name }}/senders">{% if ask %}{{ ask }} {{ "sender needs" if ask == 1 else "senders need" }} your decision{% else %}See who sends them{% endif %}</a>{% if untrusted %}<br><small>{{ "{:,}".format(untrusted) }} of these mails are known only from reporters nobody has marked as trusted. Findings and alerts leave them out.</small>{% endif %}</p>
+{% if mails %}<p><strong>{{ pct(passed, mails) }}</strong> of {{ "{:,}".format(mails) }} mails in the last 30 days pass DMARC.{% if again %} <small>Another {{ "{:,}".format(again) }} mails are left out, because your mail security service only handed them back to you.</small>{% endif %} <a href="/domains/{{ d.name }}/senders">{% if ask %}{{ ask }} {{ "sender needs" if ask == 1 else "senders need" }} your decision{% else %}See who sends them{% endif %}</a>{% if untrusted %}<br><small>{{ "{:,}".format(untrusted) }} mails are known only from reporters nobody has marked as trusted. Findings and alerts leave them out.</small>{% endif %}</p>
 {% else %}<p>No reports cover the last 30 days.</p>{% endif %}
 <h2>What to fix</h2>
 {% if findings %}{% if findings|length > 1 %}<p class="muted">Open a line to read why it matters and what to do.</p>{% endif %}
@@ -23,8 +23,8 @@
 {% else %}
 {% if step.state == "ready" %}<p><span class="tag good">Ready</span> {% if step.policy == step.target %}You can end the test mode.{% else %}You can change the policy from {{ step.policy }} to {{ step.target }}.{% endif %}</p>
 {% if step.unused %}<p>A domain that never sends needs no waiting time. {% if step.seen %}No mail in the reports of the last 30 days passed DMARC, which fits.{% else %}There are no reports of the last 30 days that could confirm it.{% endif %}</p>{% endif %}
-<p>Publish this record instead of the present one. AEGIS then compares the reports for 14 days and warns you if your mail suffers. To go back, publish the old record again.</p>
-<pre class="wrap" tabindex="0">{{ step.record }}</pre>
+<p>Publish the new record instead of the present one. What changes is marked. AEGIS then compares the reports for 14 days and warns you if your mail suffers. To go back, publish the old record again.</p>
+{{ compared(step.old, step.record) }}
 {{ permission(step.permissions) }}
 <p><a href="/domains/{{ d.name }}/try?kind=DMARC&amp;value={{ step.value|urlencode }}">Try this record first</a></p>
 {% else %}<p><span class="tag warn">Not yet</span> The policy is {{ step.policy }}. Before you move to {{ step.target }}:</p>

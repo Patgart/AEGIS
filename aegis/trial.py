@@ -166,7 +166,7 @@ def run(store, dns, rdap, domain, kind, name, values) -> dict:
               "solved": [f for f in before.findings if (f["key"], f["title"]) not in fresh],
               "doubts": [reason for reasons in after.unknown.values() for reason in reasons],
               "lookups": [r.facts.get("spf", {}).get("lookups") for r in (before, after)],
-              "policies": policies, "mail": mail, "spf": after.facts.get("spf") if kind == "SPF" and values else None, "permissions": after.facts.get("dmarc", {}).get("permissions", []) if kind == "DMARC" and values else [], "same": sorted(old) == sorted(values)}
+              "old": old[0] if len(old) == 1 else "", "policies": policies, "mail": mail, "spf": after.facts.get("spf") if kind == "SPF" and values else None, "permissions": after.facts.get("dmarc", {}).get("permissions", []) if kind == "DMARC" and values else [], "same": sorted(old) == sorted(values)}
     return {**result, "verdict": _verdict(result)}
 
 

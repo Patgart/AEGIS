@@ -92,6 +92,9 @@ def listed_in_spf(db, dns, domain) -> list[str]:
 
 
 # --- grouping ----------------------------------------------------------------------------------
+# Some result in this list of a report row is a pass, for whatever domain.
+PASSES = "EXISTS (SELECT 1 FROM json_each(coalesce({}, '[]')) WHERE json_extract(value, '$.result')='pass')"
+
 
 def key_of(ip, host) -> str:
     return (registrable(host) or host) if host else origin.owned(ip) or network(ip)
@@ -137,12 +140,14 @@ def groups(db, domain, in_spf=(), only_trusted=False) -> list[dict]:
         return found.setdefault(key, {"sender": key, "mails": 0, "passed": 0, "dkim": 0, "spf": 0, "ips": defaultdict(int),
                                       "pending": False, "signed": set(), "envelope": set(), "broken": 0, "in_spf": False,
                                       "microsoft": 0, "named": 0, "home": 0, "arc": 0, "untrusted": 0, "failing": {},
-                                      "names": defaultdict(lambda: [0, 0])})
+                                      "sent": 0, "sealed": 0, "names": defaultdict(lambda: [0, 0])})
 
     for row in db.execute(
             "SELECT x.ip, lower(coalesce(x.header_from, r.policy_domain)) AS header_from, h.name AS host, h.ip IS NULL AS pending, sum(x.count) AS mails, "
             "sum(CASE WHEN x.dkim_aligned OR x.spf_aligned THEN x.count ELSE 0 END) AS passed, "
             "sum(CASE WHEN x.dkim_aligned THEN x.count ELSE 0 END) AS dkim, sum(CASE WHEN x.spf_aligned THEN x.count ELSE 0 END) AS spf, "
+            f"sum(CASE WHEN x.spf_aligned OR {PASSES.format('x.spf')} THEN x.count ELSE 0 END) AS sent, "
+            f"sum(CASE WHEN x.dkim_aligned OR {PASSES.format('x.dkim')} THEN x.count ELSE 0 END) AS sealed, "
             "sum(CASE WHEN r.org=? THEN x.count ELSE 0 END) AS microsoft, sum(CASE WHEN x.envelope_to IS NOT NULL THEN x.count ELSE 0 END) AS named, "
             "sum(CASE WHEN x.envelope_to=r.domain OR x.envelope_to IN (SELECT name FROM domains) THEN x.count ELSE 0 END) AS home, "
             "sum(CASE WHEN x.override='arc' AND NOT x.dkim_aligned AND NOT x.spf_aligned THEN x.count ELSE 0 END) AS arc, "
@@ -150,7 +155,7 @@ def groups(db, domain, in_spf=(), only_trusted=False) -> list[dict]:
             "FROM records x JOIN reports r ON r.id=x.report LEFT JOIN hosts h ON h.ip=x.ip "
             f"WHERE r.domain=? AND r.end>=? {trusted}GROUP BY 1, 2", (MICROSOFT, domain, since)):
         g = group(row["ip"], row["host"])
-        for field in ("mails", "passed", "dkim", "spf", "microsoft", "named", "home", "arc", "untrusted"):
+        for field in ("mails", "passed", "dkim", "spf", "microsoft", "named", "home", "arc", "untrusted", "sent", "sealed"):
             g[field] += row[field]
         g["ips"][row["ip"]] += row["mails"]
         g["pending"] |= bool(row["pending"])
@@ -195,6 +200,7 @@ def groups(db, domain, in_spf=(), only_trusted=False) -> list[dict]:
         g["check"] = spf_only(g) and not g["decision"] and not g["service"]
         g["guess"], g["reason"] = _guess(g, own)
         g["repair"] = "" if g["works"] else _repair(g, domain)
+        g["how"] = _how(g)
         g["parts"], g["covers"] = _parts(g, domain, decided)
         g["mixed"] = bool(g["parts"])
         if g["mixed"]:
@@ -203,6 +209,24 @@ def groups(db, domain, in_spf=(), only_trusted=False) -> list[dict]:
             g["ask"] = int(not g["works"] and not g["small"] and not g["decision"])
         g["settled"] = bool(g["decision"]) or any(p["by"] for p in g["parts"])
     return sorted(found.values(), key=lambda g: (-g["failed"], -g["mails"], g["sender"]))
+
+
+def _how(g) -> str:
+    """One sentence on what the four shares of a sender mean together."""
+    spf, dkim, sent, sealed = (g[k] >= FINE * g["mails"] for k in ("spf", "dkim", "sent", "sealed"))
+    if spf and dkim:
+        return "Both ways work, so its mail still passes when one of them fails."
+    if dkim:
+        return "DKIM alone carries this mail. That is enough, and it also survives forwarding."
+    if spf:
+        return "SPF alone carries this mail. It fails when somebody forwards the mail."
+    if g["works"]:
+        return "Neither way works for all of its mail, but together they are enough."
+    if sealed or sent:
+        found = " and ".join(t for t, ok in (("the signature is valid", sealed), ("the server may send", sent)) if ok)
+        often = "not always" if g["passed"] else "never"
+        return f"{found[0].upper()}{found[1:]}, but {often} under your own domain name. DMARC counts only your own."
+    return "Much of this mail has neither a valid signature nor a server that its technical sender allows."
 
 
 def _parts(g, domain, decided) -> tuple[list[dict], dict]:
@@ -264,24 +288,24 @@ def role_of(g, row, own) -> str:
 
 
 def returned(db, domain=None) -> dict:
-    """domain -> (mails, passed) that a security service handed back to the own Microsoft 365 in the last 30 days. Microsoft reports a mail
+    """domain -> (mails, passed, by SPF, by DKIM) that a security service handed back to the own Microsoft 365 in the last 30 days. Microsoft reports a mail
     when it arrives and again when it comes back, so these would count twice. They say nothing about how other receivers see the domain."""
-    totals = defaultdict(lambda: [0, 0])
+    totals = defaultdict(lambda: [0, 0, 0, 0])
     for r in db.execute(
             "SELECT r.domain, x.ip, h.name AS host, sum(x.count) AS mails, sum(CASE WHEN x.dkim_aligned OR x.spf_aligned THEN x.count ELSE 0 END) "
-            "AS passed FROM reports r JOIN records x ON x.report=r.id LEFT JOIN hosts h ON h.ip=x.ip WHERE r.org=? AND r.end>=? "
+            "AS passed, sum(CASE WHEN x.spf_aligned THEN x.count ELSE 0 END) AS spf, sum(CASE WHEN x.dkim_aligned THEN x.count ELSE 0 END) AS dkim "
+            "FROM reports r JOIN records x ON x.report=r.id LEFT JOIN hosts h ON h.ip=x.ip WHERE r.org=? AND r.end>=? "
             "AND (? IS NULL OR r.domain=?) AND (x.envelope_to=r.domain OR x.envelope_to IN (SELECT name FROM domains)) GROUP BY r.domain, x.ip",
             (MICROSOFT, now() - MONTH, domain, domain)):
         total = totals[r["domain"], key_of(r["ip"], r["host"])]
-        total[0] += r["mails"]
-        total[1] += r["passed"]
+        for n, field in enumerate(("mails", "passed", "spf", "dkim")):
+            total[n] += r[field]
     decided = {(r["domain"], r["sender"]): r["decision"] for r in db.execute("SELECT domain, sender, decision FROM decisions")}
     result = {}
-    for (name, sender), (mails, passed) in totals.items():
+    for (name, sender), total in totals.items():
         choice = decided.get((name, sender))
-        if choice == "gateway" or not choice and sender in GATEWAYS and passed >= FINE * mails:
-            before = result.get(name, (0, 0))
-            result[name] = (before[0] + mails, before[1] + passed)
+        if choice == "gateway" or not choice and sender in GATEWAYS and total[1] >= FINE * total[0]:
+            result[name] = tuple(map(sum, zip(result.get(name, (0, 0, 0, 0)), total)))
     return result
 
 
@@ -441,6 +465,17 @@ def record_with(record, policy) -> str:
     return "; ".join([kept[0], f"p={policy}", *kept[1:]])
 
 
+def goal(domain, use, dmarc) -> str:
+    """The policy to aim for, 'reached', or '' if the domain follows another one or nobody said what it is used for."""
+    if not use or not dmarc or dmarc["from"] != domain:
+        return ""
+    aim, order = "quarantine" if use == "people" else "reject", ("none", "quarantine", "reject")
+    policy = dmarc["policy"] if dmarc["policy"] in order else "none"
+    found = tags(dmarc["record"])
+    testing = found.get("t", "").lower() == "y" or found.get("pct", "100") != "100"
+    return "reached" if order.index(policy) >= order.index(aim) and not testing else aim
+
+
 def advice(db, domain, state, senders, use="") -> dict | None:
     """What to do with the policy next, what is still missing, and what the step would have done to the last 30 days."""
     dmarc = (state or {}).get("facts", {}).get("dmarc")
@@ -459,7 +494,7 @@ def advice(db, domain, state, senders, use="") -> dict | None:
         return {"state": "choose", "policy": policy}
     target = policy if testing else "reject" if use == "none" else NEXT[policy]
     value = record_with(dmarc["record"], target)
-    change = {"policy": policy, "target": target, "value": value, "record": f'_dmarc.{domain}. TXT "{value}"', "sp": found.get("sp", ""),
+    change = {"policy": policy, "target": target, "value": value, "record": f'_dmarc.{domain}. TXT "{value}"', "old": f'_dmarc.{domain}. TXT "{dmarc["record"]}"', "sp": found.get("sp", ""),
               "permissions": dmarc.get("permissions", [])}
     if use == "none":
         sending = [g["sender"] for g in senders if g["passed"]]
@@ -500,9 +535,9 @@ def advice(db, domain, state, senders, use="") -> dict | None:
     if serious := [r["title"] for r in db.execute("SELECT key, title FROM findings WHERE domain=?", (domain,)) if r["key"].startswith(SERIOUS)
                                        and r["key"] not in ("spf-ptr", "spf-ignored")]:
         todo.append(f"Solve first: {serious[0]}{f' and {len(serious) - 1} more' if len(serious) > 1 else ''}.")
-    for change in db.execute("SELECT kind, outcome FROM dns_changes WHERE domain=? AND kind IN ('SPF','DKIM') AND at>=?", (domain, at - 14 * DAY)):
-        if json.loads(change["outcome"] or '{"state":"watching"}')["state"] == "watching":
-            todo.append(f"Wait until the 14 days after the last {change['kind']} change are over.")
+    for recent in db.execute("SELECT kind, outcome FROM dns_changes WHERE domain=? AND kind IN ('SPF','DKIM') AND at>=?", (domain, at - 14 * DAY)):
+        if json.loads(recent["outcome"] or '{"state":"watching"}')["state"] == "watching":
+            todo.append(f"Wait until the 14 days after the last {recent['kind']} change are over.")
             break
     seen = [state["areas"].get(a, {}) for a in ("forgery", "mail")]
     # The missing choice of reporters has a line of its own.
