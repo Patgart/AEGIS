@@ -6,7 +6,7 @@ import threading
 import time
 from collections import defaultdict
 
-from . import checks, claims, senders, spf, watch
+from . import checks, claims, news, senders, spf, watch
 from .dnsclient import Dns, within
 from .store import TRUSTED, now
 from .web_fetch import FetchError, fetch
@@ -76,6 +76,9 @@ def gather(db, domain) -> checks.Reports:
         "AND (x.dkim_aligned=1 OR x.spf_aligned=1) AND x.header_from IS NOT NULL "
         f"GROUP BY x.header_from ORDER BY max({TRUSTED}) DESC, sum(x.count) DESC LIMIT ?", (domain, since, checks.MAX_NAMES))]
     result.latest = db.execute(f"SELECT max(end) FROM reports r WHERE domain=? AND end<=? AND {TRUSTED}", (domain, now() + 86400)).fetchone()[0] or 0
+    result.sends = bool(db.execute("SELECT 1 FROM records x JOIN reports r ON r.id=x.report WHERE r.domain=? AND r.end>=? "
+                                   "AND (x.dkim_aligned OR x.spf_aligned) AND x.count>0 LIMIT 1", (domain, since)).fetchone())
+    result.use = (db.execute("SELECT use FROM domains WHERE name=?", (domain,)).fetchone() or ("",))[0]
     result.received = bool(db.execute("SELECT 1 FROM reports WHERE domain=? LIMIT 1", (domain,)).fetchone())
     if db.execute("SELECT 1 FROM reports WHERE domain=? AND end>=? LIMIT 1", (domain, since)).fetchone() and not db.execute(
             f"SELECT 1 FROM reports r WHERE domain=? AND end>=? AND {TRUSTED} LIMIT 1", (domain, since)).fetchone():
@@ -148,6 +151,10 @@ class Monitor:
                     with self.store.db() as db:
                         db.execute("INSERT INTO domain_state (domain, due) VALUES (?,?) ON CONFLICT(domain) DO UPDATE SET due=excluded.due",
                                    (name, now() + INTERVAL))
+            try:
+                news.look(self.store, self.make_dns())
+            except Exception:
+                log.exception("Looking for a new version failed unexpectedly")
             if claims.work(self.store, self.make_dns):
                 self.on_new_domain()
                 continue
@@ -220,6 +227,8 @@ class Monitor:
                 db.execute("DELETE FROM dns_records WHERE domain=? AND kind=? AND name=?", (domain, *key))
         for (kind, name), (values, error) in current.items():
             row = old.get((kind, name))
+            if values is None and row is None and kind == "CNAME":
+                continue  # nobody knows whether this alias exists at all
             if values is None:
                 db.execute("INSERT INTO dns_records (domain, kind, name, error) VALUES (?,?,?,?) "
                            "ON CONFLICT DO UPDATE SET error=excluded.error", (domain, kind, name, error))

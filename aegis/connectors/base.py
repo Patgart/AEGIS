@@ -9,8 +9,9 @@ MAX_MESSAGE = 30 * 1024 * 1024
 class StepError(Exception):
     """A failure with the step it happened in and advice the administrator can follow."""
 
-    def __init__(self, step: str, advice: str, detail: str = ""):
+    def __init__(self, step: str, advice: str, detail: str = "", busy: bool = False):
         super().__init__(advice)
+        self.busy = busy  # the server asked to wait, so trying another message is no use
         self.step, self.advice, self.detail = step, advice, detail[:500]
 
 

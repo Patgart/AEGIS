@@ -19,7 +19,10 @@ UNTRUSTED = "AEGIS has reports about your mail, but none from a reporter that an
 MIN_MAILS = 20  # fewer mails than this from one sender never raise an alarm
 MAX_NAMES = 200
 MAX_SELECTORS = 50
-COMMON_NAMES = ("www", "mail", "autodiscover", "mta-sts")
+COMMON_NAMES = tuple("""www mail autodiscover mta-sts webmail smtp imap owa remote vpn ftp portal shop store blog news newsletter info support help
+    helpdesk status docs wiki cdn static assets media images img api app apps login sso auth dev test staging stage demo beta old new intranet
+    extranet cloud files download events jobs careers booking tickets sip lyncdiscover enterpriseregistration enterpriseenrollment email click links
+    go marketing""".split())
 # Names here can usually be registered by anyone once the previous owner gives them up.
 SHARED = ("cloudapp.net", "cloudapp.azure.com", "trafficmanager.net", "azureedge.net", "azure-api.net",
           "azurecontainer.io", "blob.core.windows.net", "elasticbeanstalk.com")
@@ -55,6 +58,8 @@ class Reports:
     addresses: tuple = ()  # all connected mailboxes
     complete: bool = False  # every mailbox was read completely since this domain was added
     received: bool = False  # any report was stored, trusted or not
+    sends: bool = False  # any report shows mail that passes DMARC
+    use: str = ""  # what the domain is used for, see senders.USES
     untrusted: str = ""  # set when there are reports, but no trusted one
     stale: str = ""  # why the results about mail are out of date
 
@@ -172,6 +177,15 @@ def _dmarc(r, dns, domain, reports):
         r.add("dmarc-testing", "forgery", "medium", "The DMARC policy is in test mode",
               f"The record says {policy}, but t=y asks receivers not to apply it fully.",
               "Remove t=y once the reports show no problem.")
+    share = t.get("pct", "100")
+    if policy != "none" and share.isdigit() and int(share) < 100:
+        r.add("dmarc-pct", "forgery", "medium", f"Some receivers apply the policy to only {int(share)} % of forged mail",
+              f"The record says pct={int(share)}. The current standard no longer knows pct, but receivers that follow the older one still obey it.",
+              "Remove pct from the record once the reports show no problem.")
+    if not inherited and policy != "none" and (t.get("np") or "").lower() == "none":
+        r.add("dmarc-np", "forgery", "medium", "Invented subdomains are not protected",
+              f"The domain has p={policy}, but np=none leaves subdomains that do not exist open to forgery.",
+              "Remove np=none. No real mail comes from names that do not exist.")
     sub = (t.get("sp") or "").lower()
     if not inherited and policy in ("quarantine", "reject") and sub == "none":
         r.add("dmarc-subdomains", "forgery", "medium", "Subdomains are not protected",
@@ -265,7 +279,7 @@ def _mail(r, dns, domain, reports, get):
             r.add(f"mx-dead:{host}", "mail", "high", f"The mail server {host} has no address",
                   "The MX record names a server that cannot be reached. Mail may be delayed or lost.",
                   "Correct or remove this MX record.")
-    _spf(r, dns, domain)
+    _spf(r, dns, domain, reports)
     for kind, name, start in (("MTA-STS", f"_mta-sts.{domain}", "v=STSv1"), ("TLS-RPT", f"_smtp._tls.{domain}", "v=TLSRPTv1")):
         answer = dns.get(name, "TXT")
         found = [v for v in answer.values if v.startswith(start)]
@@ -274,7 +288,7 @@ def _mail(r, dns, domain, reports, get):
             _mta_sts(r, dns, domain, hosts, get)
 
 
-def _spf(r, dns, domain):
+def _spf(r, dns, domain, reports):
     text, problem = spf.lookup(dns, domain)
     answer = dns.get(domain, "TXT")
     found = [v for v in answer.values if v.lower().startswith("v=spf1")]
@@ -286,10 +300,16 @@ def _spf(r, dns, domain):
                      "SPF fails for all mail when there is more than one.", "Merge them into one record.")
     if problem:
         if registrable(domain) == domain:
-            r.add("spf-missing", "mail", "medium", "There is no SPF record",
-                  "Receivers cannot tell which servers may send for this domain.",
-                  "If this domain never sends mail, publish this record. Otherwise list your senders in it.",
-                  f'{domain}. TXT "v=spf1 -all"')
+            text, fix, record = "Receivers cannot tell which servers may send for this domain.", "", ""
+            if reports.sends:
+                text += " The reports show mail that passes DMARC, so the domain does send mail."
+                fix = "Publish a record that lists the servers and services that send for you. Each service tells you which entry it needs."
+            elif reports.use == "none":
+                fix, record = "Publish this record. It says that no server may send for this domain.", f'{domain}. TXT "v=spf1 -all"'
+            else:
+                fix = ("If the domain sends mail, publish a record that lists the servers and services that send for you. If it never does, choose "
+                       "that on the page of the domain. AEGIS then shows the record to publish.")
+            r.add("spf-missing", "mail", "medium", "There is no SPF record", text, fix, record)
         return None
     tree = spf.tree(dns, domain, text)
     r.facts["spf"] = {"lookups": tree.lookups, "void": len(tree.void), "entries": tree.entries, "certain": not tree.unknown,
@@ -327,7 +347,15 @@ def _spf(r, dns, domain):
     if "all" in kinds and own.terms[kinds.index("all")][0] in ("", "+"):
         r.add("spf-all", "forgery", "high", "SPF allows every server in the world to send as you",
               "The record contains +all.", "Replace it with ~all.")
+    if tree.wide:
+        r.add("spf-wide", "forgery", "high", "SPF allows a large part of the internet to send as you",
+              _listed([f"{entry}{'' if where == domain else f' in the record of {where}'}" for where, entry in tree.wide]) + " covers far more servers than any mail service has.",
+              "Replace such an entry with the addresses of your own servers. If it is in the record of a service, remove the include and tell the service.")
     return None
+
+
+def _listed(items) -> str:
+    return ", ".join(items[:3]) + (f" and {len(items) - 3} more" if len(items) > 3 else "")
 
 
 def _mta_sts(r, dns, domain, hosts, get):
@@ -433,26 +461,51 @@ def dead_end(dns, target, rdap):
     return "high", f"{base} does not exist in DNS and is probably not registered. The registry gave no confirmation."
 
 
+def _leads_to(dns, name):
+    """(last target, status, addresses) of a name that exists, None otherwise."""
+    if dns.get(name, "CNAME").status in ("nxdomain", "error"):
+        return None
+    answer = dns.get(name, "A")
+    if not answer.known:
+        return None
+    return (answer.target if answer.target != name else ""), answer.status, tuple(answer.values)
+
+
 def _names(r, dns, domain, reports, extra_names, rdap):
-    names = [domain, *extra_names, *(f"{n}.{domain}" for n in COMMON_NAMES), *reports.names]
+    common = {f"{n}.{domain}" for n in COMMON_NAMES[4:]}  # earlier versions always listed the first four
+    # A wildcard answers for every name, so a guessed name with the same answer says nothing.
+    wild = _leads_to(dns, f"aegis-check-7f3k9q.{domain}")
+    if wild and wild[1] == "nxdomain":
+        _dead(r, dns, rdap, f"alias:*.{domain}", "names", f"*.{domain}", wild[0], "Delete this alias if it is no longer needed.")
+    names = [domain, *extra_names, *(v.split()[1] for v in dns.get(domain, "MX").values), *(s.name for s in reports.selectors[:MAX_SELECTORS]),
+             *(f"{n}.{domain}" for n in COMMON_NAMES), *reports.names]
     names = [n for n in dict.fromkeys(names) if within(n, domain) and is_name(n)][:MAX_NAMES]
-    unclear = 0
+    unclear = silent = 0
     r.facts["names"] = []
     for name in names:
-        alias, answer = dns.get(name, "CNAME"), dns.get(name, "A")
+        if name in common and name not in extra_names:
+            if silent >= 3:  # do not wait for a dead DNS server sixty times, but say that this name was not checked
+                r.records.append(("CNAME", name, alias))
+                unclear += 1
+                continue
+            silent = 0 if dns.get(name, "CNAME").known else silent + 1
+            if wild and _leads_to(dns, name) == wild:
+                continue
+        alias = dns.get(name, "CNAME")
+        answer = alias if alias.status == "nxdomain" else dns.get(name, "A")
         if alias.values or not alias.known:
             r.records.append(("CNAME", name, alias))
         if not answer.known:
             unclear += 1
             continue
         exists = answer.status != "nxdomain" or answer.target != name
-        own = bool(answer.values or dns.get(name, "AAAA").values)
+        own = bool(answer.values or answer.status != "nxdomain" and dns.get(name, "AAAA").values)
         r.facts["names"].append({"name": name, "exists": exists, "to": answer.target if answer.target != name else "", "address": own})
         if answer.status == "nxdomain" and answer.target != name:
             _dead(r, dns, rdap, f"alias:{name}", "names", name, answer.target, "Delete this alias if it is no longer needed.")
     if unclear:
         r.doubt("names", f"{unclear} of {len(names)} names could not be checked.")
-    r.labels["names"] = f"{sum(n['exists'] for n in r.facts['names'])} checked"
+    r.labels["names"] = f"{sum(n['exists'] for n in r.facts['names'])} known name" + ("" if sum(n["exists"] for n in r.facts["names"]) == 1 else "s")
     text, _ = spf.lookup(dns, domain)
     targets = [("SPF", n) for n, p in (spf.tree(dns, domain, text).names if text else []) if p == "nxdomain"]
     targets += [("MX", h) for v in dns.get(domain, "MX").values if (h := v.split()[1]) != "."

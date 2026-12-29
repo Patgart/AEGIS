@@ -76,6 +76,20 @@ def test_short_glitch_and_failed_lookup_are_no_change(watched):
     assert {a["state"] for a in state["areas"].values()} == {"unknown", "ok"} and state["areas"]["mail"]["state"] == "unknown"
 
 
+def test_alias_of_a_common_name_survives_an_outage(watched):
+    store, server, m, clock = watched
+    server.records[f"tickets.{D}", "CNAME"] = [f"mail.{D}."]
+    m.check(D)
+    server.records[D, "FAIL"] = [""]
+    for name in ("www", *monitor_module.checks.COMMON_NAMES):
+        server.records[f"{name}.{D}", "FAIL"] = [""]
+    for _ in range(3):
+        clock[0] += 300
+        m.check(D)
+    assert rows(store, "SELECT * FROM dns_changes") == []
+    assert [r["name"] for r in rows(store, "SELECT * FROM dns_records WHERE kind='CNAME'")] == [f"tickets.{D}"]
+
+
 def test_finding_explains_the_observed_change(watched):
     store, server, m, clock = watched
     report(store, "9.9.9.7", 400, dkim="fail")

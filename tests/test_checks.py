@@ -29,7 +29,7 @@ def found(result):
 def test_healthy_domain_has_no_findings(server):
     r = run(server, Reports([Sender("9.9.9.7", 500, NOW, True, (D,))], [Selector(f"s1._domainkey.{D}", 500, NOW)], latest=NOW))
     assert found(r) == {} and r.unknown == {} and not r.internal
-    assert r.labels == {"forgery": "Rejected", "names": "3 checked", "dns": "Not signed"}
+    assert r.labels == {"forgery": "Rejected", "names": "4 known names", "dns": "Not signed"}
 
 
 @pytest.mark.parametrize("record,expected", [
@@ -42,6 +42,9 @@ def test_healthy_domain_has_no_findings(server):
     (['"v=DMARC1; p=quarantine; t=y; sp=none; rua=mailto:a@example.com"'], {"dmarc-testing": "medium", "dmarc-subdomains": "medium"}),
     (['"v=DMARC1; p=reject; rua=mailto:a@reports.example.org!10m,mailto:b@mail.example.com"'],
      {"rua-permission:reports.example.org": "medium"}),
+    (['"v=DMARC1; p=reject; pct=0; rua=mailto:a@example.com"'], {"dmarc-pct": "medium"}),
+    (['"v=DMARC1; p=reject; np=none; rua=mailto:a@example.com"'], {"dmarc-np": "medium"}),
+    (['"v=DMARC1; p=reject; pct=100; np=reject; rua=mailto:a@example.com"'], {}),
 ])
 def test_dmarc(server, record, expected):
     server.records.pop((f"_dmarc.{D}", "TXT"))
@@ -143,6 +146,27 @@ def test_spf_findings(server, record, key):
     assert key in found(run(server))
 
 
+@pytest.mark.parametrize("record,inner,wide", [
+    ("ip4:0.0.0.0/0 -all", "-all", True), ("ip4:0.0.0.0/1 ip4:128.0.0.0/1 -all", "-all", True), ("ip6:2000::/3 -all", "-all", True),
+    (f"a:mail.{D}/4 -all", "-all", True), ("include:i.example.net -all", "+all", True), ("include:i.example.net -all", "ip4:0.0.0.0/2 -all", True),
+    ("-ip4:0.0.0.0/0 -all", "-all", False), ("?include:i.example.net -all", "+all", False), ("include:i.example.net -all", "~all", False),
+    ("ip4:20.0.0.0/8 -all", "-all", False), ("-all ip4:0.0.0.0/0", "-all", False)])
+def test_spf_that_allows_nearly_everybody(server, record, inner, wide):
+    server.records["i.example.net", "TXT"] = [f'"v=spf1 {inner}"']
+    server.records[D, "TXT"] = [f'"v=spf1 {record}"']
+    assert ("spf-wide" in found(run(server))) == wide
+
+
+def test_missing_spf_record_is_harmful_only_for_a_domain_without_mail(server):
+    server.records.pop((D, "TXT"))
+
+    def finding(**facts):
+        return next(f for f in run(server, Reports(**facts)).findings if f["key"] == "spf-missing")
+    assert finding()["record"] == "" and finding(sends=True, use="none")["record"] == ""
+    assert "does send mail" in finding(sends=True)["text"]
+    assert finding(use="none")["record"].endswith('"v=spf1 -all"')
+
+
 def test_spf_lookup_limit(server):
     for i in range(6):
         server.records[f"i{i}.example.net", "TXT"] = [f'"v=spf1 a:mail.{D} -all"']
@@ -239,6 +263,15 @@ def test_names_from_reports_and_by_hand(server):
     server.records[f"b.{D}", "CNAME"] = ["y.gone.org."]
     r = run(server, Reports(names=[f"a.{D}", "other.org", "bad name"]), extra_names=[f"b.{D}"])
     assert set(found(r)) == {f"dead:alias:a.{D}", f"dead:alias:b.{D}"}
+
+
+def test_common_names_and_wildcards(server):
+    server.records[f"shop.{D}", "CNAME"] = ["x.gone.org."]
+    r = run(server)
+    assert set(found(r)) == {f"dead:alias:shop.{D}"} and r.labels["names"] == "4 known names"
+    server.records[f"*.{D}", "CNAME"] = ["y.gone.org."]
+    # The wildcard is one problem, not sixty. The first four names are always listed.
+    assert set(found(run(server))) == {f"dead:alias:{n}.{D}" for n in ("shop", "*", "autodiscover", "mta-sts")}
 
 
 # --- DNSSEC and MTA-STS ---------------------------------------------------------------------

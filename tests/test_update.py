@@ -43,3 +43,13 @@ def test_reports_of_an_older_version_are_completed_once(store, tmp_path):
     Store(tmp_path / "data", tmp_path / "secrets")
     with new.db() as db:
         assert db.execute("SELECT count(*) FROM messages").fetchone()[0] == 2
+
+
+def test_stored_reports_from_the_future_are_removed(store, tmp_path):
+    sync.add_domain(store, D)
+    with store.db() as db:
+        sync.save_report(db, None, D, report())
+        sync.save_report(db, None, D, {**report(), "report_id": "later", "end": int(time.time()) + 400 * 86400})
+        db.execute("UPDATE settings SET value='0.16.0' WHERE key='version'")
+    with Store(tmp_path / "data", tmp_path / "secrets").db() as db:
+        assert db.execute("SELECT count(*) FROM reports").fetchone()[0] == 1
