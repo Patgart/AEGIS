@@ -2,4 +2,6 @@
 !aegis
 !pyproject.toml
 !requirements.txt
+!LICENSE
+!THIRD-PARTY.md
 **/__pycache__

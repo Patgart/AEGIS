@@ -5,6 +5,8 @@ on:
   pull_request:
 permissions:
   contents: read
+env:
+  BINFMT: tonistiigi/binfmt@sha256:400a4873b838d1b89194d982c45e5fb3cda4593fbfd7e08a02e76b03b21166f0  # runs ARM programs on x86
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -21,14 +23,24 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: sed 's/ADDRESS/127.0.0.1/' compose.example.yaml > compose.yaml
-      - run: docker compose up -d --build --wait --wait-timeout 90
+      - run: docker build --tag ghcr.io/patgart/aegis:latest .  # used instead of the published image
+      - run: docker compose up -d --wait --wait-timeout 90
       - run: docker compose logs aegis | grep "setup code"
+  arm:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker run --privileged --rm $BINFMT --install arm64
+      - run: docker buildx create --use
+      - run: docker buildx build --platform linux/arm64 --load --tag try .
+      - run: docker run --rm --platform linux/arm64 try /app/bin/python -c "import platform, aegis.web, aegis.parse_worker, parsedmarc; assert platform.machine() == 'aarch64'"
   https:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
       - run: sed 's/"ADDRESS:/"127.0.0.1:/; s/"NAME"/"aegis.example.com"/' compose.https.example.yaml > compose.yaml
-      - run: docker compose up -d --build --wait --wait-timeout 120
+      - run: docker build --tag ghcr.io/patgart/aegis:latest .  # used instead of the published image
+      - run: docker compose up -d --wait --wait-timeout 120
       - run: |
           for i in $(seq 20); do docker compose cp caddy:/data/caddy/pki/authorities/local/root.crt ca.crt && break; sleep 1; done
           curl --fail --silent --show-error --retry 5 --retry-all-errors --cacert ca.crt --resolve aegis.example.com:443:127.0.0.1 -D - https://aegis.example.com/login | grep -iE "strict-transport|setup code"
@@ -42,3 +54,40 @@ jobs:
       - run: pip install --require-hashes -r requirements.txt
       - run: pip install --no-deps -e .
       - run: python tests/live.py
+  publish:  # each version once, only after everything above has passed on main
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [test, container, arm, https, live]
+    runs-on: ubuntu-latest
+    concurrency: publish
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ghcr.io/patgart/aegis
+    steps:
+      - uses: actions/checkout@v7
+      - run: echo "$TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+        env:
+          TOKEN: ${{ github.token }}
+      - name: Look whether this version is already published
+        id: version
+        run: |
+          version=$(sed -n 's/^__version__ = "\([0-9][0-9.]*\)"$/\1/p' aegis/__init__.py)
+          test -n "$version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if found=$(docker manifest inspect "$IMAGE:$version" 2>&1); then
+            echo "$version is already published."
+          elif echo "$found" | grep -qiE "manifest unknown|not found|name unknown|denied"; then  # GitHub says denied before the first image exists
+            echo "new=yes" >> "$GITHUB_OUTPUT"
+          else  # never replace a version because the registry did not answer
+            echo "$found"; exit 1
+          fi
+      - name: Build for x86 and ARM and publish
+        if: steps.version.outputs.new == 'yes'
+        run: |
+          docker run --privileged --rm $BINFMT --install arm64
+          docker buildx create --use
+          docker buildx build --platform linux/amd64,linux/arm64 --label "org.opencontainers.image.version=$VERSION" \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" --tag "$IMAGE:$VERSION" --tag "$IMAGE:latest" --push .
+        env:
+          VERSION: ${{ steps.version.outputs.version }}

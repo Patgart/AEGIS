@@ -7,7 +7,11 @@ COPY aegis aegis
 RUN /app/bin/pip install --no-cache-dir --no-deps .
 
 FROM python:3.13-slim
+LABEL org.opencontainers.image.source="https://github.com/Patgart/AEGIS" \
+      org.opencontainers.image.description="Self-hosted DMARC and DNS security monitor" \
+      org.opencontainers.image.licenses="AGPL-3.0-only"
 COPY --from=build /app /app
+COPY LICENSE THIRD-PARTY.md /app/
 RUN useradd --uid 10001 --no-create-home --shell /usr/sbin/nologin aegis \
  && install -d -o aegis -g aegis -m 700 /data /secrets
 USER aegis

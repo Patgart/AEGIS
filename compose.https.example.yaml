@@ -36,8 +36,9 @@ services:
     depends_on: [aegis]
 
   aegis:
-    build: .
-    image: aegis
+    # latest is the newest version. A number such as 0.15.1 stays at that version until you change it.
+    # To build AEGIS yourself from the source code, replace this line with: build: .
+    image: ghcr.io/patgart/aegis:latest
     environment: ["AEGIS_HTTPS=1"]   # AEGIS itself is reachable only through Caddy
     volumes:
       - data:/data              # database
