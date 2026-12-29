@@ -22,7 +22,7 @@ RETRY = 3 * 3600  # the pause before a message is tried again grows by this
 PAUSES = 8  # at most a day. AEGIS never gives up, because the server may have been the reason
 IN_A_ROW = 3  # with so many failures, the problem is the server and not the message
 SUBJECT = re.compile(r"report[\s-]*domain|report-id|submitter:|dmarc", re.I)
-FILE = re.compile(r"\.(xml|xml\.gz|gz|zip)$", re.I)
+FILE = re.compile(r"\.(xml|json|gz|zip)$", re.I)
 
 
 def is_candidate(connector, ref) -> bool:
@@ -170,7 +170,7 @@ class Syncer:
         self._purge()
 
     def _message(self, mailbox_id, key, ref, connector, parser) -> bool:
-        status, domain, detail, auth, parsed = "ignored", None, None, None, {"reports": []}
+        status, domain, detail, auth, parsed = "ignored", None, None, None, {"reports": [], "tls": []}
         try:
             if is_candidate(connector, ref):
                 parsed = parser.parse(connector.fetch(ref))
@@ -188,18 +188,21 @@ class Syncer:
             if not db.execute("SELECT 1 FROM mailboxes WHERE id=?", (mailbox_id,)).fetchone():
                 return False
             db.execute("DELETE FROM retries WHERE mailbox_id=? AND key=?", (mailbox_id, key))
-            future = [r for r in parsed["reports"] if r["end"] > now() + FUTURE]
+            found = [(save_report, r) for r in parsed["reports"]] + [(save_tls, r) for r in parsed["tls"]]
+            future = [r for _, r in found if r["end"] > now() + FUTURE]
             if future:
                 status, detail = "error", "The report is dated in the future"
-            for report in (r for r in parsed["reports"] if r not in future):
+            for save, report in found:
+                if report in future:
+                    continue
                 domain = report["policy_domain"][:253]
                 claimed = owner(db, domain)
                 if claimed is None:
                     status = "unclaimed"  # only name and date are kept
                 elif status != "unclaimed":
-                    status = "report" if save_report(db, mailbox_id, claimed, report) else "duplicate"
+                    status = "report" if save(db, mailbox_id, claimed, report) else "duplicate"
                 else:
-                    save_report(db, mailbox_id, claimed, report)
+                    save(db, mailbox_id, claimed, report)
             db.execute("INSERT OR REPLACE INTO messages VALUES (?,?,?,?,?,?,?)",
                        (mailbox_id, key, status, domain, detail, int(ref.received.timestamp()), auth))
         return True
@@ -217,6 +220,7 @@ class Syncer:
         limit = now() - int(WINDOW.total_seconds())
         with self.store.db() as db:
             db.execute("DELETE FROM reports WHERE end < ?", (limit - 7 * 86400,))
+            db.execute("DELETE FROM tls_reports WHERE end < ?", (limit - 7 * 86400,))
             db.execute("DELETE FROM messages WHERE received < ?", (limit - 7 * 86400,))
             db.execute("DELETE FROM retries WHERE received < ?", (limit - 7 * 86400,))
 
@@ -248,6 +252,17 @@ def save_report(db, mailbox_id, domain, r) -> bool:
     return True
 
 
+def save_tls(db, mailbox_id, domain, r) -> bool:
+    values = (domain, r["policy_domain"][:253], r["org"], r["report_id"], r["begin"], r["end"], r["type"], r["mode"], r["ok"], r["failed"], json.dumps(r["failures"]),
+              mailbox_id, r.get("sent_by"), r.get("auth"))
+    if db.execute("INSERT OR IGNORE INTO tls_reports (domain, policy_domain, org, report_id, begin, end, type, mode, ok, failed, failures, mailbox_id, "
+                  "sent_by, auth) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)", values).rowcount:
+        return True
+    db.execute("UPDATE tls_reports SET mailbox_id=? WHERE policy_domain=? AND org=? AND report_id=? AND begin=? AND type=? AND mailbox_id IS NULL",
+               (mailbox_id, r["policy_domain"][:253], r["org"], r["report_id"], r["begin"], r["type"]))
+    return False
+
+
 def request_full_scan(db):
     db.execute("UPDATE mailboxes SET full_scan_at=NULL, scan_request=scan_request+1")
 
@@ -256,8 +271,9 @@ def add_domain(store, name):
     """Add the domain and forget its unclaimed messages, so that the next pass reads them again."""
     with store.db() as db:
         db.execute("INSERT OR IGNORE INTO domains (name, added_at) VALUES (?,?)", (name, now()))
-        db.execute("UPDATE reports SET domain=? WHERE (policy_domain=? OR substr(policy_domain, -?)=?) "
-                   "AND length(domain) < length(?)", (name, name, len(name) + 1, "." + name, name))
+        for table in ("reports", "tls_reports"):
+            db.execute(f"UPDATE {table} SET domain=? WHERE (policy_domain=? OR substr(policy_domain, -?)=?) "
+                       "AND length(domain) < length(?)", (name, name, len(name) + 1, "." + name, name))
         db.execute("DELETE FROM messages WHERE status='unclaimed'")
         request_full_scan(db)
 
@@ -266,11 +282,12 @@ def remove_domain(store, name):
     with store.db() as db:
         # Reports of a subdomain go back to the domain above it, if that one is monitored.
         above = owner(db, name.partition(".")[2])
-        if above:
-            db.execute("UPDATE reports SET domain=? WHERE domain=?", (above, name))
-        db.execute("DELETE FROM reports WHERE domain=?", (name,))
+        for table in ("reports", "tls_reports"):
+            if above:
+                db.execute(f"UPDATE {table} SET domain=? WHERE domain=?", (above, name))
+            db.execute(f"DELETE FROM {table} WHERE domain=?", (name,))
         db.execute("DELETE FROM messages WHERE domain=? OR domain LIKE ?", (name, "%." + name))
         db.execute("DELETE FROM domains WHERE name=?", (name,))
-        for table in ("domain_state", "extra_names", "dns_records", "dns_changes", "findings", "alerts_sent", "claims", "decisions"):
+        for table in ("domain_state", "extra_names", "log_names", "log_looks", "dns_records", "dns_changes", "findings", "alerts_sent", "claims", "decisions"):
             db.execute(f"DELETE FROM {table} WHERE domain=?", (name,))
         request_full_scan(db)

@@ -6,6 +6,9 @@
 {% if not me.email %}<p>This account has no email address. An administrator sets the address for alerts under Settings.</p>
 {% else %}<p>{% if me.alerts %}<span class="tag good">On</span>{% else %}<span class="tag info">Off</span>{% endif %} for {{ me.email }}, about {{ "all domains" if me.role == "admin" else "your domains" }}.{% if not smtp_on %} AEGIS cannot send yet, because no mail server is set.{% endif %}</p>
 <form method="post" action="/account/alerts"><button class="quiet" name="on" value="{{ "" if me.alerts else "yes" }}">{{ "Turn off" if me.alerts else "Turn on" }}</button></form>{% endif %}
+{% if me.email %}<h2>Weekly status mail</h2>
+<p>{% if me.weekly %}<span class="tag good">On</span>{% else %}<span class="tag info">Off</span>{% endif %} Every {{ day }}: the pass rate, open problems and the next step for {{ "all domains" if me.role == "admin" else "your domains" }}.</p>
+<form method="post" action="/account/weekly"><button class="quiet" name="on" value="{{ "" if me.weekly else "yes" }}">{{ "Turn off" if me.weekly else "Turn on" }}</button></form>{% endif %}
 <h2 id="codes">One-time codes</h2>
 {% if error and failed == "codes" %}<p class="error" role="alert">{{ error }}</p>{% endif %}
 {% if me.totp %}<p><span class="tag good">On</span> Signing in needs a code from your authenticator app. {{ me.recovery|loads|length }} recovery codes are left.</p>

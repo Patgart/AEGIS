@@ -3,21 +3,23 @@
 import base64
 import json
 import re
+import time
 from dataclasses import dataclass, field
 
 from cryptography.exceptions import UnsupportedAlgorithm
 from cryptography.hazmat.primitives.asymmetric.rsa import RSAPublicKey
 from cryptography.hazmat.primitives.serialization import load_der_public_key
 
-from . import dnssec, spf
-from .dnsclient import ALL_SUFFIXES, is_name, registrable, within
+from . import dnssec, incoming, spf
+from .dnsclient import ALL_SUFFIXES, Answer, is_name, registrable, within
 from .web_fetch import FetchError, fetch
 
 AREAS = ("forgery", "mail", "names", "dns")
 SEVERITIES = ("critical", "high", "medium")
 UNTRUSTED = "AEGIS has reports about your mail, but none from a reporter that an administrator trusts. Anybody can forge a report, so it does not judge your mail yet."
 MIN_MAILS = 20  # fewer mails than this from one sender never raise an alarm
-MAX_NAMES = 200
+MAX_NAMES = 800
+PROBE = "aegis-check-7f3k9q"  # a name that nobody uses
 MAX_SELECTORS = 50
 COMMON_NAMES = tuple("""www mail autodiscover mta-sts webmail smtp imap owa remote vpn ftp portal shop store blog news newsletter info support help
     helpdesk status docs wiki cdn static assets media images img api app apps login sso auth dev test staging stage demo beta old new intranet
@@ -51,6 +53,8 @@ class Reports:
     senders: list = field(default_factory=list)
     selectors: list = field(default_factory=list)
     names: list = field(default_factory=list)  # names seen in mail that passed DMARC
+    logged: list = field(default_factory=list)  # names from certificate logs, if somebody switched that on
+    froms: list = field(default_factory=list)  # (name, mails, failed) for each subdomain in a From line in the last 90 days, trusted or not
     latest: int = 0
     days: int = 0  # number of days with reports in the 30 days before the latest one
     mailbox_ok: bool = False
@@ -61,6 +65,7 @@ class Reports:
     sends: bool = False  # any report shows mail that passes DMARC
     use: str = ""  # what the domain is used for, see senders.USES
     untrusted: str = ""  # set when there are reports, but no trusted one
+    tls: dict | None = None  # encrypted delivery in the last 14 days, see incoming.recent
     stale: str = ""  # why the results about mail are out of date
 
 
@@ -198,6 +203,33 @@ def _dmarc(r, dns, domain, reports):
               "Remove sp=none once the subdomains that send mail pass DMARC.")
     r.labels["forgery"] = {"reject": "Forged mail rejected", "quarantine": "Forged mail to spam"}.get(policy, "")
     _report_addresses(r, dns, source, t.get("rua", ""), reports)
+    if not inherited and registrable(domain) == domain:
+        _invented(r, dns, domain, t, reports)
+
+
+def _invented(r, dns, domain, t, reports):
+    """What np covers: names that do not exist (RFC 9989). Mail that passes DMARC is never affected, so only failing mail counts."""
+    now = (t.get("np") or t.get("sp") or t.get("p") or "none").lower()
+    fact = r.facts["np"] = {"now": now, "state": "done", "names": []}
+    if now == "reject":
+        return
+    probe = dns.get(f"{PROBE}.{domain}", "A")
+    if not probe.known or probe.status != "nxdomain":
+        # With a wildcard, or a DNS server that never says "does not exist", every name exists and np has no effect.
+        fact["state"] = "wildcard" if probe.known else "unknown"
+        return
+    silent = 0
+    for name, mails, failed in reports.froms:
+        if silent >= 3:
+            fact["state"] = "unknown"
+            return
+        if not failed or not is_name(name) or not within(name, domain):
+            continue
+        answer = dns.get(name, "A")
+        silent = 0 if answer.known else silent + 1
+        if answer.status == "nxdomain" and answer.target == name:
+            fact["names"].append({"name": name, "mails": mails, "failed": failed})
+    fact["state"] = "look" if fact["names"] else "ready" if reports.days >= 15 or reports.use == "none" else "wait"
 
 
 def _inherited(dns, domain):
@@ -284,13 +316,54 @@ def _mail(r, dns, domain, reports, get):
             r.add(f"mx-dead:{host}", "mail", "high", f"The mail server {host} has no address",
                   "The MX record names a server that cannot be reached. Mail may be delayed or lost.",
                   "Correct or remove this MX record.")
+    if mx.known:
+        _dane(r, dns, mx, hosts)
     _spf(r, dns, domain, reports)
+    if reports.tls:
+        r.facts["tls"] = {k: reports.tls[k] for k in ("ok", "failed")}
+        _delivery(r, reports.tls)
     for kind, name, start in (("MTA-STS", f"_mta-sts.{domain}", "v=STSv1"), ("TLS-RPT", f"_smtp._tls.{domain}", "v=TLSRPTv1")):
         answer = dns.get(name, "TXT")
-        found = [v for v in answer.values if v.startswith(start)]
+        found = [v for v in answer.values if re.match(rf"{start}\s*(;|$)", v)]
         r.records.append((kind, name, found if answer.known else answer))
-        if kind == "MTA-STS" and found and hosts:
-            _mta_sts(r, dns, domain, hosts, get)
+        if found and kind == "MTA-STS":
+            _mta_sts(r, dns, domain, hosts, found, get)
+        elif found:
+            _tls_rpt(r, domain, found, reports)
+
+
+def _usable(tlsa) -> bool:
+    """Senders use only these TLSA records for mail (RFC 7672)."""
+    size = {1: 32, 2: 64}.get(tlsa.mtype)
+    return tlsa.usage in (2, 3) and tlsa.selector in (0, 1) and (len(tlsa.cert) == size if size else tlsa.mtype == 0 and len(tlsa.cert) > 0)
+
+
+def _dane(r, dns, mx, hosts):
+    """DANE works only if the MX records and the TLSA records are signed. AEGIS does not connect to the servers to compare certificates."""
+    signed, servers = dnssec.signed(dns, mx) if hosts else "unsigned", []
+    r.facts["incoming"] = {"hosts": hosts, "signed": signed, "dane": servers}
+    for host in dict.fromkeys(hosts) if signed == "ok" else ():
+        answer = dns.get(f"_25._tcp.{host}", "TLSA")
+        state = "none" if answer.known and not answer.values else dnssec.signed(dns, answer)
+        if state == "ok" and not any(_usable(t) for t in answer.rrset):
+            state = "invalid"
+        servers.append({"host": host, "state": state, "records": answer.values[:10]})
+        if state == "invalid":
+            r.add(f"dane-invalid:{host}", "mail", "medium", f"No TLSA record of {host} can be used", "Senders accept only records that begin with 2 or 3 and "
+                  "have the right length.", "Publish a record of the form 3 1 1 with the SHA-256 hash of the server's public key, or remove these.")
+        elif state == "broken":
+            r.add(f"dane-invalid:{host}", "mail", "high", f"The signature of the TLSA record of {host} is not valid", "Senders that check it cannot deliver "
+                  "to this server.", "Whoever runs the DNS zone of this server must repair the signatures.")
+
+
+def _delivery(r, tls):
+    total = tls["ok"] + tls["failed"]
+    if tls["failed"] < 5 or tls["failed"] < total * 0.01:
+        return
+    short, fix = incoming.FAILURES.get(tls["kind"], incoming.OTHER)
+    r.add("tls-failing", "mail", "high" if tls["lost"] else "medium", "Others have trouble delivering encrypted mail to you",
+          f"In the TLS reports of the last 14 days, {tls['failed']:,} of {total:,} connections failed. The most frequent reason"
+          f"{' at ' + tls['host'] if tls['host'] else ''}: {short[0].lower() + short[1:]}.", fix + " The page Incoming mail shows all reasons.")
 
 
 def _spf(r, dns, domain, reports):
@@ -365,7 +438,29 @@ def _listed(items) -> str:
     return ", ".join(items[:3]) + (f" and {len(items) - 3} more" if len(items) > 3 else "")
 
 
-def _mta_sts(r, dns, domain, hosts, get):
+def report_targets(record) -> list[str]:
+    """The addresses in a TLS-RPT record that senders can use."""
+    uris = (u.strip() for u in tags(record).get("rua", "").split(","))
+    return [u for u in uris if re.fullmatch(r"mailto:[^@\s]+@[^@\s]+|https://[^/\s]+\S*", u, re.I)]
+
+
+def _tls_rpt(r, domain, found, reports):
+    if len(found) == 1 and report_targets(found[0]):
+        r.facts["tls-rpt"] = report_targets(found[0])
+        return
+    r.add("tls-rpt-invalid", "mail", "medium", "The TLS-RPT record does not work",
+          f"There are {len(found)} records, but only one is allowed." if len(found) > 1 else "The record names no valid address for the reports (rua).",
+          "Publish exactly one record with an address that receives the reports.",
+          f'_smtp._tls.{domain}. TXT "v=TLSRPTv1; rua=mailto:{reports.address or "tls-reports@" + domain}"')
+
+
+def _mta_sts(r, dns, domain, hosts, found, get):
+    if len(found) > 1 or not re.fullmatch(r"[A-Za-z0-9]{1,32}", tags(found[0]).get("id", "")):
+        return r.add("mta-sts-record", "mail", "medium", "The MTA-STS record does not work",
+                     f"There are {len(found)} records, but only one is allowed." if len(found) > 1 else
+                     "The record needs an id of 1 to 32 letters and digits.",
+                     "Publish exactly one record, for example with the present date and time as the id.",
+                     f'_mta-sts.{domain}. TXT "v=STSv1; id={time.strftime("%Y%m%d%H%M%S", time.gmtime())}"')
     try:
         status, body = get(dns, f"https://mta-sts.{domain}/.well-known/mta-sts.txt", 65536)
     except FetchError as e:
@@ -378,7 +473,17 @@ def _mta_sts(r, dns, domain, hosts, get):
     fields = [line.partition(":") for line in body.decode("utf-8", "replace").splitlines()]
     fields = [(k.strip().lower(), v.strip().lower()) for k, _, v in fields]
     mode, patterns = dict(fields).get("mode", ""), [v for k, v in fields if k == "mx"]
-    r.facts["mta-sts"] = mode
+    r.facts["mta-sts"] = mode if mode in ("enforce", "testing", "none") else ""
+    age = dict(fields).get("max_age", "")
+    if dict(fields).get("version") != "stsv1" or not r.facts["mta-sts"] or mode != "none" and not patterns or not age.isdigit():
+        r.facts["mta-sts"] = ""
+        return r.add("mta-sts-policy", "mail", "medium", "The MTA-STS policy is not valid",
+                     "The policy file needs the lines version: STSv1, mode, max_age and at least one mx.", "Correct the policy file, then change the "
+                     "id in the _mta-sts record. The page Incoming mail shows a complete file.")
+    if mode == "none":
+        return r.add("mta-sts-off", "mail", "medium", "MTA-STS is announced but switched off",
+                     "The policy file says mode: none, so senders treat the domain as if it had no policy.",
+                     "Set the mode to testing to begin. If you want to end MTA-STS, delete the _mta-sts record and the file once the former max_age is over.")
     missed = [h for h in hosts if not any(
         h == p or p.startswith("*.") and h.partition(".")[2] == p[2:] for p in patterns)]
     if missed and mode in ("enforce", "testing"):
@@ -481,21 +586,22 @@ def _leads_to(dns, name):
 def _names(r, dns, domain, reports, extra_names, rdap):
     common = {f"{n}.{domain}" for n in COMMON_NAMES[4:]}  # earlier versions always listed the first four
     # A wildcard answers for every name, so a guessed name with the same answer says nothing.
-    wild = _leads_to(dns, f"aegis-check-7f3k9q.{domain}")
+    wild = _leads_to(dns, f"{PROBE}.{domain}")
     if wild and wild[1] == "nxdomain":
         _dead(r, dns, rdap, f"alias:*.{domain}", "names", f"*.{domain}", wild[0], "Delete this alias if it is no longer needed.")
     names = [domain, *extra_names, *(v.split()[1] for v in dns.get(domain, "MX").values), *(s.name for s in reports.selectors[:MAX_SELECTORS]),
-             *(f"{n}.{domain}" for n in COMMON_NAMES), *reports.names]
+             *(f"{n}.{domain}" for n in COMMON_NAMES), *reports.names, *reports.logged]
     names = [n for n in dict.fromkeys(names) if within(n, domain) and is_name(n)][:MAX_NAMES]
     unclear = silent = 0
     r.facts["names"] = []
     for name in names:
-        if name in common and name not in extra_names:
-            if silent >= 3:  # do not wait for a dead DNS server sixty times, but say that this name was not checked
-                r.records.append(("CNAME", name, alias))
-                unclear += 1
-                continue
-            silent = 0 if dns.get(name, "CNAME").known else silent + 1
+        guessed = name in common and name not in extra_names
+        if silent >= (3 if guessed else 10):  # do not wait for a dead DNS server hundreds of times, but say that this name was not checked
+            r.records.append(("CNAME", name, Answer("error", error="not asked")))
+            unclear += 1
+            continue
+        silent = 0 if dns.get(name, "CNAME").known else silent + 1
+        if guessed:
             if wild and _leads_to(dns, name) == wild:
                 continue
         alias = dns.get(name, "CNAME")

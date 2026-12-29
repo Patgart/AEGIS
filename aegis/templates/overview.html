@@ -23,7 +23,7 @@
 <p class="muted">Reports arrive one or two days later, so the latest days are incomplete.{% if total.again %} The charts also count {{ "{:,}".format(total.again) }} mails that your mail security service only handed back to you. The numbers above leave them out.{% endif %}</p>
 {{ numbers(chart) }}</details>{% endif %}
 {% endif %}
-<h1 id="domains">Domains</h1>
+<div class="head"><h1 id="domains">Domains</h1>{% if domains %}<a class="button quiet" href="/summary">Management overview</a>{% endif %}</div>
 {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
 <form class="inline" method="post" action="/domains#domains">
 <label class="grow">Domain <input name="name" value="{{ typed }}" placeholder="example.com" required{% if error %} aria-invalid="true"{% endif %}></label><button>Add domain</button>

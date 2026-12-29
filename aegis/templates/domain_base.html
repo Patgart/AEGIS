@@ -3,7 +3,7 @@
 {% from "parts.html" import finding, area, outcome, pct %}
 {% block main %}
 <p class="back"><a href="/">All domains</a></p>
-<div class="head"><h1>{{ d.name }}</h1>{% if view in ("overview", "dns") %}<form method="post" action="/domains/{{ d.name }}/check"><button class="quiet" name="view" value="{{ view }}">Check DNS again</button></form>{% endif %}</div>
+<div class="head"><h1>{{ d.name }}</h1>{% if view in ("overview", "dns", "incoming") %}<div class="inline">{% if view == "overview" %}<a class="button quiet" href="/domains/{{ d.name }}/summary">Management overview</a>{% endif %}<form method="post" action="/domains/{{ d.name }}/check"><button class="quiet" name="view" value="{{ view }}">Check DNS again</button></form></div>{% endif %}</div>
 <nav class="tabs views" aria-label="Domain">{% for key, label in views.items() %}<a href="/domains/{{ d.name }}{{ "/" + key if key != "overview" }}"{% if key == view %} aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}</nav>
 {% if state and state.internal %}<div class="error" role="alert"><strong>AEGIS sees an internal version of this domain.</strong> The DNS server in use answers with internal name servers, so nothing about public DNS can be said. Enter public DNS servers under <a href="/settings">Settings</a>.</div>{% endif %}
 {% block view %}{% endblock %}

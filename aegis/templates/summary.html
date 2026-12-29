@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% from "parts.html" import pct, plots, outcome %}
+{% block title %}Management overview{% if one %} of {{ one }}{% endif %} - AEGIS{% endblock %}
+{% block main %}
+<p class="back screen">{% if one %}<a href="/domains/{{ one }}">{{ one }}</a>{% else %}<a href="/">Overview</a>{% endif %}</p>
+<h1>Management overview{% if one %}: {{ one }}{% endif %}</h1>
+<p class="muted">Email security, {{ since|day }} to {{ at|day }}.<span class="screen"> To pass it on, print this page or save it as PDF in your browser.</span></p>
+{% if not found %}<p>No domain has been added yet.</p>
+{% else %}
+{% if one %}{% set s = found[0] %}
+<dl class="areas"><div><dt>Protection against forged mail</dt><dd><span class="tag {{ s.protection[0] }}">{{ s.protection[1] }}</span></dd></div>
+<div><dt>Mail that passes the check</dt><dd><strong>{{ pct(passed, mails) }}</strong>{% if mails %}<br><small>of {{ "{:,}".format(mails) }} mails</small>{% endif %}</dd></div>
+<div><dt>Serious problems</dt><dd><strong>{{ serious }}</strong>{% if problems|length > serious %}<br><small>and {{ problems|length - serious }} smaller {{ "point" if problems|length - serious == 1 else "points" }}</small>{% endif %}</dd></div>
+<div><dt>Mail that others send to us</dt><dd><span class="tag {{ s.incoming[0] }}">{{ s.incoming[1] }}</span></dd></div></dl>
+<h2>Next step</h2><p>{{ s.next_text }}</p>
+{% if s.roles.own or s.roles.open or s.roles.foreign %}<p>Services and servers that sent mail with this domain: {{ s.roles.own }} ours, {{ s.roles.foreign }} not ours, {{ s.roles.forwarder }} only forward mail, {{ s.roles.open }} wait for our decision.</p>{% endif %}
+{% else %}
+<dl class="areas"><div><dt>Protected domains</dt><dd><strong>{{ safe }} of {{ found|length }}</strong><br><small>Forged mail is stopped</small></dd></div>
+<div><dt>Mail that passes the check</dt><dd><strong>{{ pct(passed, mails) }}</strong>{% if mails %}<br><small>of {{ "{:,}".format(mails) }} mails</small>{% endif %}</dd></div>
+<div><dt>Serious problems</dt><dd><strong>{{ serious }}</strong></dd></div>
+<div><dt>Domains that need us</dt><dd><strong>{{ act|length }} of {{ found|length }}</strong><br><small>For a decision, a repair or the next step</small></dd></div></dl>
+<h2>Domains</h2>
+<div class="scroll"><table class="summary"><thead><tr><th>Domain</th><th>Forged mail</th><th class="num">Mail passes</th><th class="num">Serious problems</th><th>Next step</th></tr></thead><tbody>
+{% for s in found %}<tr><td><a href="/domains/{{ s.name }}/summary">{{ s.name|replace(".", ".<wbr>"|safe) }}</a>{% if s.use %}<br><small>{{ uses[s.use] }}</small>{% endif %}</td><td><span class="tag {{ s.protection[0] }}">{{ s.protection[1] }}</span></td><td class="num">{{ pct(s.passed, s.mails) }}<small>{% if s.mails %}of {{ "{:,}".format(s.mails) }}{% endif %}</small></td><td class="num">{{ s.serious|length }}</td><td>{{ s.next_text }}</td></tr>{% endfor %}
+</tbody></table></div>
+{% endif %}
+
+<h2>{{ "Open problems" if one else "Serious problems" }}</h2>
+{% if problems %}<ul class="findings">{% for f in problems[:20] %}<li><span class="tag {{ "warn" if f.severity == "medium" else "bad" }}">{{ f.severity|capitalize }}</span><div><strong>{{ f.title }}</strong>{% if not one %}<br><small>{{ f.domain }}</small>{% endif %}<p>{{ f.key|why }}</p><small>Open since {{ f.since|day }}</small></div></li>{% endfor %}</ul>{% if problems|length > 20 %}<p class="muted">{{ problems|length - 20 }} more are in AEGIS.</p>{% endif %}
+{% elif found|rejectattr("checked")|list %}<p>Not all domains have been checked yet.</p>
+{% else %}<p>None was found in the parts AEGIS could check.</p>{% endif %}
+
+{% if chart %}<h2>Mail in the last 30 days</h2>{{ plots(chart) }}
+<p class="muted">Reports arrive one or two days later, so the latest days are incomplete.</p>{% endif %}
+
+<h2>Changes in DNS</h2>
+{% if changes %}<div class="scroll"><table><thead><tr><th>Date</th>{% if not one %}<th>Domain</th>{% endif %}<th>Record</th><th>Effect on mail</th></tr></thead><tbody>
+{% for c in changes[:20] %}<tr><td>{{ c.at|day }}</td>{% if not one %}<td>{{ c.domain }}</td>{% endif %}<td>{{ c.kind }}<br><small>{{ c.name }}</small></td><td>{{ outcome(c.outcome) or "not measured" }}{% if c.note %}<br><small>{{ c.note }}</small>{% endif %}</td></tr>{% endfor %}</tbody></table></div>{% if changes|length > 20 %}<p class="muted">{{ changes|length - 20 }} more are in AEGIS.</p>{% endif %}
+{% else %}<p>AEGIS saw none in the last 30 days.</p>{% endif %}
+
+<h2>What the words mean</h2>
+<p><b>Forged mail</b> uses our domain in the sender line without permission, for example for false invoices. The DMARC policy asks other mail systems to refuse it or to put it into spam. Large providers follow it, but nobody can force every receiver to.</p>
+<p><b>Mail passes</b> when the receiver can verify that it really comes from us. The number also counts forged mail that was reported, so a low value can mean that our own systems are not set up well, or that others misuse the domain. It covers only mail to receivers that send reports.</p>
+<p><b>Serious</b> problems are those AEGIS rates critical or high. This page shows the state that AEGIS found. It is not a certificate for a standard or a law.</p>
+{% endif %}
+{% endblock %}

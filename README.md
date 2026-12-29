@@ -2,7 +2,7 @@
 
 AEGIS is a self-hosted DMARC and DNS security monitor.
 
-**Version 0.19.0 is a beta version.** It reads DMARC reports from existing mailboxes without changing them, checks the DNS of your domains every hour and shows what to fix. It compares the reports for 14 days after each change and can send alerts by email, also when a working sender starts to fail, a new sender fails, or somebody changes an important DNS record. It shows the way of your mail over the sending networks to the receivers, explains for each sender how SPF and DKIM lead to its DMARC result, marks what changes in a record, explains each finding, lets you sort the senders and tells you when a stricter DMARC policy is safe. Other people can add their own domains after they prove control of them.
+**Version 0.20.0 is a beta version.** It reads DMARC reports from existing mailboxes without changing them, checks the DNS of your domains every hour and shows what to fix. It compares the reports for 14 days after each change and can send alerts by email, also when a working sender starts to fail, a new sender fails, or somebody changes an important DNS record. It shows the way of your mail over the sending networks to the receivers, explains for each sender how SPF and DKIM lead to its DMARC result, marks what changes in a record, explains each finding, lets you sort the senders and tells you when a stricter DMARC policy is safe. It also reads TLS reports, guides you to MTA-STS or DANE, sends a weekly status mail and has a management overview for printing. Other people can add their own domains after they prove control of them.
 
 ## Start
 
@@ -56,7 +56,7 @@ Add a domain on the overview. AEGIS then checks it every hour and answers four q
 | Column | What is checked |
 | --- | --- |
 | Forgery | DMARC record, its policy and report addresses |
-| Mail | SPF, DKIM keys in use, mail servers, MTA-STS, and whether today's SPF still covers the senders of the last 30 days |
+| Mail | SPF, DKIM keys in use, mail servers, MTA-STS, DANE, and whether today's SPF still covers the senders of the last 30 days |
 | Names | Known names and SPF entries that lead to targets others could take over |
 | DNS | Name servers and DNSSEC, and changes of them |
 
@@ -68,7 +68,7 @@ AEGIS never changes DNS. If something could not be checked, the column says so a
 
 **If the reports go to an address in another domain,** that domain must allow it with an entry of its own, for example `example.com._report._dmarc.reports.example.net. TXT "v=DMARC1"`. Otherwise receivers send no reports there. AEGIS shows this entry next to each DMARC record it recommends and checks whether it is published.
 
-**AEGIS cannot list all names of a domain.** It checks the names in your reports and mail records, about sixty common ones such as `shop` or `vpn`, and those you add on the DNS page. It notices when a name leads to a target that no longer exists in DNS. It does not notice a closed account at a hosting service whose address still answers.
+**AEGIS cannot list all names of a domain.** It checks the names in your reports and mail records, about sixty common ones such as `shop` or `vpn`, and those you add on the DNS page. There you can also paste a zone export of your DNS provider; AEGIS takes the names and forgets the rest. An administrator can switch on **Names from certificate logs** under **Settings**. AEGIS then asks the public service crt.sh once a week for the names in certificates, so this service learns which domains you watch. It notices when a name leads to a target that no longer exists in DNS. It does not notice a closed account at a hosting service whose address still answers.
 
 After a change of DMARC, SPF or DKIM, AEGIS compares the reports before and after it for 14 days. It reports senders whose mail passes less often or is newly blocked.
 
@@ -96,6 +96,22 @@ If a domain does several of these, choose people, and give large systems a subdo
 
 If a security service checks your mail and hands it back to Microsoft 365, Microsoft reports the same mail again. AEGIS leaves this second report out of the pass rate.
 
+**Invented subdomains.** Forgers can use a name below your domain that does not exist. The tag `np=reject` asks receivers to refuse such mail, whatever the other policy is. The page of the domain recommends it and lists the names without any DNS record that sent failing mail in the last 90 days, so that you can see whether one of them belongs to a system of yours.
+
+## Protect incoming mail
+
+DMARC protects others from forged mail in your name. The page **Incoming mail** of a domain is about mail that others send to you. Mail servers encrypt when they can, but an attacker in the network path can switch that off. MTA-STS or DANE prevents it. Both are optional.
+
+1. Publish the TLS-RPT record that the page shows. Large providers then report every day whether they could deliver to you encrypted. AEGIS reads these reports from the same mailbox as the DMARC reports.
+2. Publish the MTA-STS policy file and record in the mode `testing`. The page shows both, but you need a web server with a public certificate for the file.
+3. After 14 days without a failure in trusted reports, AEGIS shows the file with the mode `enforce`.
+
+For DANE, the page shows the steps for Exchange Online, for your own mail servers and for other providers. AEGIS checks that the MX and TLSA records are signed and usable. It does not connect to the mail servers, so it cannot compare the certificates.
+
+## Management overview
+
+The overview links to a page in plain words for people who decide but do not run the mail system: which domains are protected, how much mail passes, serious problems, the next steps and changes in DNS. Each domain has such a page too. Print it or save it as PDF in the browser. It shows what AEGIS found and is not a certificate for a standard or a law.
+
 ## Try a change
 
 **Try a change** next to a DMARC, SPF, DKIM or MX record shows what another value would do before you publish it: which findings appear or disappear, and which mails of the last 30 days would pass or fail. AEGIS starts from the results in your reports and calculates only what the change affects. It cannot see mail that no receiver reported, and it stores nothing.
@@ -103,6 +119,10 @@ If a security service checks your mail and hands it back to Microsoft 365, Micro
 ## Email alerts
 
 Enter your mail server under **Settings**. AEGIS sends a test message and saves the settings only if the server accepts it. The first message lists all open critical and high problems. After that, AEGIS writes only when a problem is new, gets worse or is resolved, when a mailbox can no longer be read, when no reporter of a mailbox is trusted, and before the Entra certificate expires.
+
+### Weekly status mail
+
+Once a week, AEGIS sends one mail about your domains to the same address: the pass rate, open problems, DNS changes and the next step for the DMARC policy. Domains that need you come first. For administrators, it also says when a newer version of AEGIS is available. Choose the day or turn it off under **Settings**. Other people turn on a mail about their own domains under **Account**.
 
 ## Users
 
@@ -143,13 +163,13 @@ Update Caddy from time to time with `docker compose pull caddy`. If you use anot
 ## What AEGIS reads and keeps
 
 - It never moves, deletes or marks mail.
-- It opens only messages whose subject or file name looks like a DMARC report. Of other mail it stores a hash of the message ID and the date.
+- It opens only messages whose subject or file name looks like a DMARC or TLS report. Of other mail it stores a hash of the message ID and the date.
 - For domains that nobody has added, it keeps only the domain name and dates.
 - It imports up to 13 months, newest first, and then reads every 15 minutes.
 - If the mail server refuses a single message, AEGIS goes on with the others, tries this one again later and shows it on the page of the mailbox.
 - It does not store reports dated in the future.
 
-**Outbound connections:** your DNS server, your mail server on port 443 or 993, the mail server for alerts, and for Exchange Online `login.microsoftonline.com` and `graph.microsoft.com`. If a domain announces MTA-STS, AEGIS reads `https://mta-sts.<domain>`. To name the senders in your reports, AEGIS asks the DNS server for the names of their addresses. If a record leads to a domain that does not exist, AEGIS asks `data.iana.org` for the responsible registry and then asks that registry about this domain. Once a day, AEGIS reads the newest version number from `raw.githubusercontent.com`. You can turn this off under **Settings**.
+**Outbound connections:** your DNS server, your mail server on port 443 or 993, the mail server for alerts, and for Exchange Online `login.microsoftonline.com` and `graph.microsoft.com`. If a domain announces MTA-STS, AEGIS reads `https://mta-sts.<domain>`. To name the senders in your reports, AEGIS asks the DNS server for the names of their addresses. If a record leads to a domain that does not exist, AEGIS asks `data.iana.org` for the responsible registry and then asks that registry about this domain. If an administrator switches on the certificate logs, AEGIS asks `crt.sh` about each domain once a week. Once a day, AEGIS reads the newest version number from `raw.githubusercontent.com`. You can turn this off under **Settings**.
 
 ## Pass on a test result
 
@@ -170,11 +190,17 @@ The volume `data` holds the database. The volume `secrets` holds the keys for th
 
 ### Back up and restore
 
+**Every day by itself.** Create the folder `backup` beside your `compose.yaml` and open the line `- ./backup:/backup` in it. On Linux, AEGIS needs the right to write there: `sudo chown 10001 backup`. After `docker compose up -d`, AEGIS writes one backup a day and keeps the last seven. Settings shows the latest, and an alert tells you if it fails. Let your own backup copy this folder to another computer.
+
+**In the browser.** Settings, **Download a backup**. An administrator confirms it with the password.
+
+**On the command line.**
+
 ```
 docker compose exec -T aegis /app/bin/python -m aegis backup > aegis-backup.tar
 ```
 
-This works while AEGIS runs. **Keep the file as safe as a password:** it contains the reports, the encrypted mailbox credentials and the keys to decrypt them.
+All of them work while AEGIS runs and give the same file. **Keep the file as safe as a password:** it contains the reports, the encrypted mailbox credentials and the keys to decrypt them.
 
 To restore, also on a new server with an empty installation:
 
@@ -183,6 +209,8 @@ docker compose stop
 docker compose run --rm -T aegis /app/bin/python -m aegis restore < aegis-backup.tar
 docker compose up -d
 ```
+
+For a spreadsheet, Settings also offers all report rows as CSV. This file contains no credentials and cannot be restored.
 
 ### Undo an update
 

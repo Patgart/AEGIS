@@ -1,11 +1,14 @@
+import io
 import json
 import re
+import tarfile
 import time
 
 import pytest
 from conftest import trusted_report
 from dnsserver import DnsServer, healthy
 from fastapi.testclient import TestClient
+from test_weekly import report as weekly_report
 
 from aegis import alerts, monitor, news, sync, web
 from aegis.connectors.base import StepError
@@ -63,6 +66,21 @@ def test_login_logout_and_throttle(admin):
     for _ in range(5):
         assert admin.post("/login", data={"name": "admin", "password": "no"}).status_code == 401
     assert admin.post("/login", data={"name": "admin", "password": "long enough pw"}).status_code == 429
+
+
+def test_a_stranger_cannot_lock_out_a_known_browser(admin):
+    admin.post("/logout")
+    stranger = TestClient(admin.app_, headers=HEADERS)
+    for _ in range(5):
+        stranger.post("/login", data={"name": "admin", "password": "no"})
+    assert stranger.post("/login", data={"name": "admin", "password": "long enough pw"}).status_code == 429
+    stranger.cookies.set("aegis_device", "forged")
+    assert stranger.post("/login", data={"name": "admin", "password": "long enough pw"}).status_code == 429
+    assert admin.post("/login", data={"name": "admin", "password": "long enough pw"}, follow_redirects=False).headers["location"] == "/"
+    admin.post("/logout")
+    for _ in range(5):
+        assert admin.post("/login", data={"name": "admin", "password": "no"}).status_code == 401
+    assert admin.post("/login", data={"name": "admin", "password": "long enough pw"}).status_code == 429, "a known browser is limited too"
 
 
 @pytest.mark.parametrize("origin", ["http://evil.example", "null", ""])
@@ -438,3 +456,33 @@ def test_actions_are_confirmed_once(admin):
         r = admin.post(path, data=data)
         assert r.status_code == 200 and words in r.text, path
         assert words not in admin.get(r.url.path).text, path
+
+
+def test_backup_download_and_export(admin):
+    page = admin.get("/settings").text
+    assert "No folder is connected" in page and "Weekly status mail" in page
+    r = admin.post("/settings/backup", data={"password": "wrong"})
+    assert r.status_code == 400 and "current password is wrong" in r.text
+    r = admin.post("/settings/backup", data={"password": "long enough pw"})
+    assert r.headers["content-type"] == "application/x-tar" and int(r.headers["content-length"]) == len(r.content)
+    assert tarfile.open(fileobj=io.BytesIO(r.content)).getnames() == ["aegis.db", "session.key", "credentials.key"]
+    with admin.app_.state.store.db() as db:
+        db.execute("INSERT INTO domains (name, added_at) VALUES ('example.com', 1)")
+        trusted_report(db, "example.com", {**weekly_report(), "org": "=evil"})
+    text = admin.get("/settings/reports.csv").text
+    assert len(text.splitlines()) == 2 and "'=evil" in text and "192.0.2.1" in text
+
+
+def test_weekly_mail_settings(admin, monkeypatch):
+    sent = []
+    monkeypatch.setattr(alerts, "send", lambda config, to, subject, text: sent.append((to, subject)))
+    assert "Enter the mail server" in admin.post("/settings/weekly/send").text
+    alerts.save(admin.app_.state.store, {"server": "s", "sender": "a@example.com", "recipient": "b@example.com", "url": ""})
+    assert "Add a domain first" in admin.post("/settings/weekly/send").text
+    with admin.app_.state.store.db() as db:
+        db.execute("INSERT INTO domains (name, added_at) VALUES ('example.com', 1)")
+    assert "The mail went to b@example.com" in admin.post("/settings/weekly/send").text and len(sent) == 1
+    assert admin.post("/settings/weekly", data={"day": "9"}).status_code == 400
+    r = admin.post("/settings/weekly", data={"day": "4"})
+    assert "The setting is saved" in r.text and '<option value="4" selected>Friday' in r.text
+    assert "is off" in admin.post("/account/weekly", data={"on": "yes"}).text, "nothing to send to without an address"

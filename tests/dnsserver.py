@@ -73,7 +73,8 @@ class DnsServer:
             response.set_rcode(dns.rcode.NXDOMAIN)
         return response
 
-    def sign(self, zone, inception=-86400, expiration=20 * 86400, wrong_ds=False):
+    def sign(self, zone, inception=-86400, expiration=20 * 86400, wrong_ds=False, also=()):
+        """also: further (name, kind) to sign, which must be set before"""
         key = Ed25519PrivateKey.generate()
         dnskey = dns.dnssec.make_dnskey(key.public_key(), dns.dnssec.Algorithm.ED25519, flags=257)
         owner = dns.name.from_text(zone)
@@ -84,10 +85,10 @@ class DnsServer:
             ds = ds[:-1] + ("0" if ds[-1] != "0" else "1")
         self.records[zone, "DS"] = [ds]
         now = int(time.time())
-        for kind in ("DNSKEY", "SOA"):
-            rrset = self.rrset(zone, kind)
+        for name, kind in ((zone, "DNSKEY"), (zone, "SOA"), *also):
+            rrset = self.rrset(name, kind)
             sig = dns.dnssec.sign(rrset, key, owner, dnskey, inception=now + inception, expiration=now + expiration)
-            self.signatures[zone, kind] = dns.rrset.from_rdata(owner, 300, sig)
+            self.signatures[name, kind] = dns.rrset.from_rdata(rrset.name, 300, sig)
 
 
 def healthy(domain="example.com"):

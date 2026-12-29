@@ -42,7 +42,10 @@ services:
     environment: ["AEGIS_HTTPS=1"]   # AEGIS itself is reachable only through Caddy
     volumes:
       - data:/data              # database
-      - secrets:/secrets        # keys for the stored credentials; back up separately
+      - secrets:/secrets        # keys for the stored credentials
+      # For a daily backup, create the folder backup beside this file and open the next line. On Linux, AEGIS needs the
+      # right to write there: sudo chown 10001 backup
+      # - ./backup:/backup
     # If the container cannot find your Exchange server by name, enter your internal DNS server:
     # dns: ["192.0.2.53"]
     read_only: true

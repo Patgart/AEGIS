@@ -53,3 +53,24 @@ def check(client, zone: str, now=None) -> dict:
     if left < 3 * 86400 and left < period * 0.2:
         result |= {"state": "expiring", "text": "The signatures were not renewed in time and expire soon."}
     return result
+
+
+def signed(client, answer) -> str:
+    """Whether the answer itself is signed by its zone: ok, unsigned, broken or unknown."""
+    if not answer.known:
+        return "unknown"
+    if answer.rrset is None or answer.rrsig is None:
+        return "unsigned"
+    zone = answer.rrsig[0].signer
+    if not answer.rrset.name.is_subdomain(zone):
+        return "broken"
+    state = check(client, zone.to_text(True).lower())["state"]
+    if state not in ("ok", "expiring"):
+        return state
+    try:
+        dns.dnssec.validate(answer.rrset, answer.rrsig, {zone: client.get(zone.to_text(True), "DNSKEY").rrset})
+    except (dns.dnssec.UnsupportedAlgorithm, ImportError):
+        return "unknown"
+    except dns.dnssec.ValidationFailure:
+        return "broken"
+    return "ok"

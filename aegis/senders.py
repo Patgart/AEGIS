@@ -465,6 +465,14 @@ def record_with(record, policy) -> str:
     return "; ".join([kept[0], f"p={policy}", *kept[1:]])
 
 
+def record_with_np(record) -> str:
+    """The present record, asking receivers to refuse mail from subdomains that do not exist."""
+    parts = [p.strip() for p in record.split(";") if p.strip()]
+    kept = [p for p in parts if not re.match(r"np\s*=", p, re.I)]
+    after = max((i for i, p in enumerate(kept) if re.match(r"(p|sp)\s*=", p, re.I)), default=0) + 1
+    return "; ".join([*kept[:after], "np=reject", *kept[after:]])
+
+
 def goal(domain, use, dmarc) -> str:
     """The policy to aim for, 'reached', or '' if the domain follows another one or nobody said what it is used for."""
     if not use or not dmarc or dmarc["from"] != domain:
