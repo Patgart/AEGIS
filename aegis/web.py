@@ -103,6 +103,21 @@ def state(row) -> dict:
     return {**result, "checked_at": row["checked_at"]}
 
 
+def families(domains) -> list[dict]:
+    """The domains with each subdomain below its main domain. A main domain that is not in the list gets a line of its own for two or more."""
+    groups = {}
+    for d in domains:
+        groups.setdefault(checks.registrable(d["name"]) or d["name"], []).append(d)
+    rows = []
+    for main, members in sorted(groups.items()):
+        members.sort(key=lambda d: d["name"].split(".")[::-1])
+        listed = members[0]["name"] == main
+        if not listed and len(members) > 1:
+            rows.append({"name": main, "missing": True})
+        rows += [{**d, "below": d["name"] != main and len(members) > 1} for d in members]
+    return rows
+
+
 class NeedLogin(Exception):
     pass
 
@@ -543,7 +558,7 @@ def create_app(data_dir=None, secrets_dir=None) -> FastAPI:
         if mine is not None:
             findings = [f for f in findings if f["domain"] in mine]
             mailboxes, unclaimed, system = [], [], []
-        return page(request, "overview.html", mailboxes=mailboxes, domains=domains, unclaimed=unclaimed, states=states,
+        return page(request, "overview.html", mailboxes=mailboxes, domains=domains, rows=families(domains), unclaimed=unclaimed, states=states,
                     changed=changed, findings=findings[:10], more=len(findings[10:]), total=total, chart=graph, system=system, lost=lost, waiting=waiting,
                     alert_error=json.loads(store.setting("alert_error") or "null"),
                     refresh=any(m["progress"] for m in mailboxes) or any(d["name"] not in states or not

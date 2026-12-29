@@ -30,11 +30,11 @@
 <div class="scroll"><table>
 <thead><tr><th>Domain</th><th>Forgery<small>Can others send as us?</small></th><th>Mail<small>Is our mail set up right?</small></th><th>Names<small>Do names lead somewhere safe?</small></th><th>DNS<small>Is the zone healthy?</small></th><th class="num">Pass DMARC<small>30 days</small></th><th>Last change</th></tr></thead>
 <tbody>
-{% for d in domains %}{% set s = states.get(d.name) %}
-<tr><td><a href="/domains/{{ d.name }}">{{ d.name }}</a>{% set policy = s.facts.dmarc.policy if s and s.facts.dmarc else "" %}{% if policy %}<br><small>Policy: {{ policy }}{% if d.goal == "reached" %}, goal reached{% elif d.goal %}, goal: {{ d.goal }}{% endif %}</small>{% endif %}</td>
+{% for d in rows %}{% if d.missing %}<tr><td colspan="7"><strong>{{ d.name }}</strong> <small>Main domain, not in this list</small></td></tr>{% else %}{% set s = states.get(d.name) %}
+<tr><td{% if d.below %} class="below"{% endif %}><a href="/domains/{{ d.name }}">{{ d.name|replace(".", ".<wbr>"|safe) }}</a>{% set policy = s.facts.dmarc.policy if s and s.facts.dmarc else "" %}{% if policy %}<br><small>Policy: {{ policy }}{% if d.goal == "reached" %}, goal reached{% elif d.goal %}, goal: {{ d.goal }}{% endif %}</small>{% endif %}</td>
 {% for key in ("forgery", "mail", "names", "dns") %}<td>{{ area(s.areas.get(key) if s else none) }}</td>{% endfor %}
 <td class="num">{% if d.mails %}{{ pct(d.passed, d.mails) }}{{ bar(d.passed, d.mails) }}<small>{{ "{:,}".format(d.mails - d.passed) }} of {{ "{:,}".format(d.mails) }} mails fail</small>{% else %}no data{% endif %}</td>
-<td>{% set c = changed.get(d.name) %}{% if c %}{{ c.at|ago }}<br><small>{{ outcome(c.outcome|loads) }}</small>{% else %}none seen{% endif %}</td></tr>
+<td>{% set c = changed.get(d.name) %}{% if c %}{{ c.at|ago }}<br><small>{{ outcome(c.outcome|loads) }}</small>{% else %}none seen{% endif %}</td></tr>{% endif %}
 {% endfor %}
 </tbody></table></div>
 <p class="muted">The pass rate includes forged mail, so a low rate can also mean that others misuse the domain. It counts all reports, also from reporters nobody has marked as trusted.</p>
