@@ -165,6 +165,16 @@ def test_missing_spf_record_is_harmful_only_for_a_domain_without_mail(server):
     assert finding()["record"] == "" and finding(sends=True, use="none")["record"] == ""
     assert "does send mail" in finding(sends=True)["text"]
     assert finding(use="none")["record"].endswith('"v=spf1 -all"')
+    assert "If it never does" in finding()["fix"] and "If it never does" not in finding(use="people")["fix"]
+
+
+def test_first_dmarc_record_of_a_domain_without_mail(server):
+    server.records.pop((f"_dmarc.{D}", "TXT"))
+
+    def record(**facts):
+        return next(f for f in run(server, Reports(**facts)).findings if f["key"] == "dmarc-missing")["record"]
+    assert "p=reject" in record(use="none")
+    assert "p=none" in record() and "p=none" in record(use="people") and "p=none" in record(use="none", sends=True)
 
 
 def test_spf_lookup_limit(server):

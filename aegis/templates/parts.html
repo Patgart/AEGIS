@@ -2,7 +2,7 @@
 {% macro finding(f, show_domain=false, here=false, inside=false) %}{% if not inside %}<li><span class="tag {{ 'warn' if f.severity == 'medium' else 'bad' }}">{{ f.severity|capitalize }}</span>
 {% endif %}<div>{% if show_domain %}<a href="/domains/{{ f.domain }}">{{ f.domain }}</a><br>{% endif %}{% if not inside %}<strong>{{ f.title }}</strong><br>{% endif %}{{ f.text }}
 {% if f.key|why %}<p><b>Why this matters:</b> {{ f.key|why }}</p>{% endif %}
-<p><b>What to do:</b> {{ f.fix }}{% if f.key == "dmarc-none" and here %} <a href="#policy">See what is still missing</a>{% endif %}</p>
+<p><b>What to do:</b> {{ f.fix }}{% if f.key == "dmarc-none" and here %} <a href="#policy">See what is still missing</a>{% endif %}{% if f.key == "spf-missing" and here %} <a href="#use">Say what the domain is used for</a>{% endif %}</p>
 {% if f.record %}<pre>{{ f.record }}</pre>{% endif %}
 {% if here and f.key.startswith("change-") %}<form method="post" action="/domains/{{ f.domain }}/changes/confirm"><input type="hidden" name="change" value="{{ f.key.partition(":")[2] }}"><button class="small">We made this change</button></form>{% endif %}{% if f.since %}<small>Found {{ f.since|ago }}</small>{% endif %}</div>{% if not inside %}</li>{% endif %}
 {% endmacro %}

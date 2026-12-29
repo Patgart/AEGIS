@@ -138,7 +138,7 @@ def test_from_quarantine_onwards(store, site):
     assert site.look()[1]["state"] == "done"
     site.use = "systems"
     step = site.look()[1]
-    assert step["target"] == "reject" and step["state"] == "wait" and step["age"] == 18, step
+    assert step["target"] == "reject" and step["state"] == "wait" and step["age"] in (18, 19), step  # one second below 19 days
     site.dns.records[name, "TXT"] = [f'"v=DMARC1; p=reject; t=y; rua=mailto:dmarc@{D}"']
     step = site.look()[1]
     assert step["target"] == "reject" and "t=y" not in step["record"]
@@ -572,3 +572,15 @@ def test_advice_names_the_policy_after_an_spf_change(store, site):
     step = site.look()[1]
     assert any("last SPF change" in t for t in step["todo"])
     assert step["policy"] and step["target"] and step["old"].startswith(f"_dmarc.{D}. TXT")
+
+
+def test_a_domain_looks_unused_only_without_any_sign_of_mail(store, site):
+    def unused():
+        found = site.look()[0]
+        with store.db() as db:
+            return senders.looks_unused(state(db.execute("SELECT * FROM domain_state").fetchone()), list(found.values()))
+    assert unused()
+    report(store, "8.8.5.5", 50, ok=False)
+    assert unused(), "forged mail says nothing about the owner"
+    report(store, "8.8.1.7", 1)
+    assert not unused()

@@ -902,7 +902,13 @@ def create_app(data_dir=None, secrets_dir=None) -> FastAPI:
             found = known_senders(db, name, current)
             step = senders.advice(db, name, current, found, row["use"]) if current and current["checked_at"] else None
             again = senders.returned(db, name).get(name, (0, 0))
-        return domain_page(request, row, "overview", current, findings=findings, step=step, ask=sum(g["ask"] for g in found),
+            servers = db.execute("SELECT value FROM dns_records WHERE domain=? AND kind='MX'", (name,)).fetchone()
+        no_spf = any(f["key"] == "spf-missing" for f in findings)
+        # The use changes nothing for a subdomain that follows the policy of another domain.
+        ask_use = bool(current and current["checked_at"] and not current["internal"] and (no_spf or not step or step["state"] != "inherited"))
+        unused = ask_use and no_spf and not row["use"] and senders.looks_unused(current, found)
+        receives = bool(servers) and any(v.split()[-1] != "." for v in json.loads(servers["value"] or "[]"))
+        return domain_page(request, row, "overview", current, findings=findings, ask_use=ask_use, unused=unused, receives=receives, step=step, ask=sum(g["ask"] for g in found),
                            mails=sum(g["mails"] for g in found) - again[0], passed=sum(g["passed"] for g in found) - again[1],
                            again=again[0], uses=senders.USES, untrusted=sum(g["untrusted"] for g in found))
 
@@ -914,7 +920,7 @@ def create_app(data_dir=None, secrets_dir=None) -> FastAPI:
         with store.db() as db:
             db.execute("UPDATE domains SET use=? WHERE name=?", (use, name))
         monitor.request(name)  # the advice for a missing SPF record depends on it
-        return go(f"/domains/{name}#policy")
+        return go(f"/domains/{name}#use")
 
     @app.post("/domains/{name}/changes")
     def note_change(name: str, change: Annotated[int, Form()], note: Annotated[str, Form()] = "", me=Depends(user)):
