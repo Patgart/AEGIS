@@ -190,18 +190,19 @@ class Syncer:
 
 def save_report(db, mailbox_id, domain, r) -> bool:
     cursor = db.execute(
-        "INSERT OR IGNORE INTO reports (domain, policy_domain, org, report_id, begin, end, policy, mailbox_id, detail) "
-        "VALUES (?,?,?,?,?,?,?,?,1)",
-        (domain, r["policy_domain"], r["org"], r["report_id"], r["begin"], r["end"], json.dumps(r["policy"]), mailbox_id))
+        "INSERT OR IGNORE INTO reports (domain, policy_domain, org, report_id, begin, end, policy, mailbox_id, sent_by, auth, detail) "
+        "VALUES (?,?,?,?,?,?,?,?,?,?,2)",
+        (domain, r["policy_domain"], r["org"], r["report_id"], r["begin"], r["end"], json.dumps(r["policy"]), mailbox_id,
+         r.get("sent_by"), r.get("auth")))
     report = cursor.lastrowid
     if not cursor.rowcount:
-        # A report from before 0.11.0 lacks some fields. The same mailbox delivers them when it is read again.
-        old = db.execute("SELECT id FROM reports WHERE policy_domain=? AND org=? AND report_id=? AND begin=? AND NOT detail AND mailbox_id=?",
+        # A report from before 0.12.0 lacks some fields. The same mailbox delivers them when it is read again.
+        old = db.execute("SELECT id FROM reports WHERE policy_domain=? AND org=? AND report_id=? AND begin=? AND detail<2 AND mailbox_id=?",
                          (r["policy_domain"], r["org"], r["report_id"], r["begin"], mailbox_id)).fetchone()
         if old is None:
             return False
         report = old["id"]
-        db.execute("UPDATE reports SET detail=1 WHERE id=?", (report,))
+        db.execute("UPDATE reports SET sent_by=?, auth=?, detail=2 WHERE id=?", (r.get("sent_by"), r.get("auth"), report))
         db.execute("DELETE FROM records WHERE report=?", (report,))
     db.executemany(
         "INSERT INTO records (report, ip, count, disposition, dkim_aligned, spf_aligned, header_from, dkim, spf, envelope_to, override) "

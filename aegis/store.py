@@ -77,6 +77,9 @@ CREATE TABLE IF NOT EXISTS hosts (
 CREATE TABLE IF NOT EXISTS decisions (
   domain TEXT NOT NULL, sender TEXT NOT NULL, decision TEXT NOT NULL, by TEXT NOT NULL, at INTEGER NOT NULL,
   PRIMARY KEY (domain, sender));
+CREATE TABLE IF NOT EXISTS reporters (       -- chosen by an administrator as a basis for advice
+  mailbox_id INTEGER NOT NULL REFERENCES mailboxes(id) ON DELETE CASCADE, org TEXT NOT NULL, sent_by TEXT NOT NULL,
+  PRIMARY KEY (mailbox_id, org, sent_by));
 CREATE TABLE IF NOT EXISTS invitations (
   token TEXT PRIMARY KEY,                   -- SHA-256 of the token in the link
   email TEXT NOT NULL, role TEXT NOT NULL, expires INTEGER NOT NULL,
@@ -98,10 +101,12 @@ ADDED = (
     ("users", "totp_new", "BLOB"),  # not yet confirmed
     ("users", "totp_used", "INTEGER NOT NULL DEFAULT 0"),  # time step of the last accepted code
     ("users", "recovery", "TEXT"),  # hashes of the unused recovery codes
-    ("mailboxes", "trusted", "INTEGER NOT NULL DEFAULT 0"),  # an administrator accepts its reports as a basis for advice
+    ("mailboxes", "trusted", "INTEGER NOT NULL DEFAULT 0"),  # 1 when an administrator trusts all its reporters, also new ones
     ("records", "envelope_to", "TEXT"),  # domain of the recipient, if the receiver names it
     ("records", "override", "TEXT"),  # why the receiver did not follow the policy, arc for a valid ARC seal
-    ("reports", "detail", "INTEGER NOT NULL DEFAULT 0"),  # 1 when its records have the two columns above
+    ("reports", "detail", "INTEGER NOT NULL DEFAULT 0"),  # 1 when its records have the two columns above, 2 with those below
+    ("reports", "auth", "TEXT"),  # what the mailbox says about the DMARC result of the mail that brought the report
+    ("reports", "sent_by", "TEXT"),  # domain that sent this mail, NULL if the mail was gone before AEGIS stored it
 )
 READ_AGAIN = 28 * 86400  # some companies archive older mail and lose its attachments
 
@@ -133,7 +138,7 @@ class Store:
             for table, column, definition in ADDED:
                 if column not in {r["name"] for r in db.execute(f"PRAGMA table_info({table})")}:
                     db.execute(f"ALTER TABLE {table} ADD COLUMN {column} {definition}")
-                    if (table, column) == ("reports", "detail"):  # fill the new columns from the mail that is still there
+                    if (table, column) == ("reports", "sent_by"):  # fill the new columns from the mail that is still there
                         db.execute("DELETE FROM messages WHERE status IN ('report','duplicate') AND received>=?", (now() - READ_AGAIN,))
                         db.execute("UPDATE mailboxes SET full_scan_at=NULL, scan_request=scan_request+1")
             db.execute("INSERT OR REPLACE INTO settings VALUES ('version',?)", (__version__,))

@@ -626,6 +626,7 @@ def create_app(data_dir=None, secrets_dir=None) -> FastAPI:
             db.execute("UPDATE mailboxes SET name=?, config=?, secret=?, enabled=0, trusted=0, test_result=NULL, last_error=NULL, "
                        "full_scan_at=NULL, scan_request=scan_request+1 WHERE id=?",
                        (name, json.dumps(config), store.encrypt(secret), mailbox_id))
+            db.execute("DELETE FROM reporters WHERE mailbox_id=?", (mailbox_id,))  # it may be another mailbox now
         return go(f"/mailboxes/{mailbox_id}")
 
     @app.get("/mailboxes/{mailbox_id}", dependencies=admin_only)
@@ -634,9 +635,15 @@ def create_app(data_dir=None, secrets_dir=None) -> FastAPI:
         config = json.loads(row["config"])
         secret = store.decrypt(row["secret"])
         with store.db() as db:
-            reporters = db.execute("SELECT org, count(*) AS n FROM reports WHERE mailbox_id=? AND end>=? GROUP BY org ORDER BY n DESC, org LIMIT 50",
-                                   (mailbox_id, now() - 30 * 86400)).fetchall()
-        return page(request, "mailbox.html", m=row, reporters=reporters, c=config, script=script(row["kind"], config),
+            found = db.execute(
+                f"SELECT r.org, r.sent_by, count(*) AS n, sum(coalesce(r.auth='pass', 0)) AS proven, {senders.TRUSTED} AS trusted, "
+                "sum((SELECT coalesce(sum(count), 0) FROM records WHERE report=r.id)) AS mails "
+                "FROM reports r WHERE r.mailbox_id=? AND r.end>=? GROUP BY r.org, r.sent_by ORDER BY mails DESC, r.org LIMIT 500",
+                (mailbox_id, now() - 30 * 86400)).fetchall()
+        reporters = [{**dict(r), "value": json.dumps([r["org"], r["sent_by"] or ""])} for r in found]
+        mails = sum(r["mails"] for r in reporters)
+        covered = sum(r["mails"] for r in reporters if r["trusted"]) / mails if mails else 0
+        return page(request, "mailbox.html", m=row, reporters=reporters, covered=covered, c=config, script=script(row["kind"], config),
                     cert=public(secret) if row["kind"] == "graph" else None, stats=stats(mailbox_id),
                     refresh=bool(row["progress"]))
 
@@ -666,7 +673,24 @@ def create_app(data_dir=None, secrets_dir=None) -> FastAPI:
     def trust_mailbox(mailbox_id: int, trusted: Annotated[str, Form()] = ""):
         with store.db() as db:
             db.execute("UPDATE mailboxes SET trusted=? WHERE id=?", (int(trusted == "yes"), mailbox_id))
-        return go(f"/mailboxes/{mailbox_id}")
+        return go(f"/mailboxes/{mailbox_id}#trust")
+
+    @app.post("/mailboxes/{mailbox_id}/reporters", dependencies=admin_only)
+    def trust_reporters(mailbox_id: int, shown: Annotated[list[str], Form()], reporter: Annotated[list[str] | None, Form()] = None):
+        """Changes only the reporters that the page showed. Others may have appeared meanwhile."""
+        mailbox(mailbox_id)
+        try:
+            pairs = {value: tuple(map(str, json.loads(value))) for value in shown}
+            if any(len(pair) != 2 for pair in pairs.values()):
+                raise ValueError
+        except (ValueError, TypeError) as e:
+            raise HTTPException(400, "This choice is not valid.") from e
+        chosen = [pairs[value] for value in reporter or [] if value in pairs]
+        with store.db() as db:
+            db.executemany("DELETE FROM reporters WHERE mailbox_id=? AND org=? AND sent_by=?", [(mailbox_id, *pair) for pair in pairs.values()])
+            db.executemany("INSERT OR IGNORE INTO reporters SELECT ?,?,? WHERE EXISTS (SELECT 1 FROM reports WHERE mailbox_id=? AND org=?)",
+                           [(mailbox_id, *pair, mailbox_id, pair[0]) for pair in chosen])
+        return go(f"/mailboxes/{mailbox_id}#trust")
 
     @app.post("/mailboxes/{mailbox_id}/read", dependencies=admin_only)
     def read_mailbox(mailbox_id: int):

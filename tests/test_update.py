@@ -7,11 +7,11 @@ from aegis import sync
 from aegis.store import Store
 
 D = "example.com"
+END = int(time.time()) - 86400
 
 
 def report(**more):
-    end = int(time.time()) - 86400
-    return {"policy_domain": D, "org": "r", "report_id": "1", "begin": end - 86399, "end": end, "policy": {"p": "none"},
+    return {"policy_domain": D, "org": "r", "report_id": "1", "begin": END - 86399, "end": END, "policy": {"p": "none"},
             "records": [{"ip": "8.8.1.7", "count": 4, "disposition": "none", "dkim_aligned": True, "spf_aligned": False,
                          "header_from": D, "dkim": [], "spf": [], **more}]}
 
@@ -25,7 +25,7 @@ def test_reports_of_an_older_version_are_completed_once(store, tmp_path):
         for key, status, age in (("new", "report", 3), ("old", "report", 40), ("other", "ignored", 3)):
             db.execute("INSERT INTO messages VALUES (1,?,?,?,NULL,?,NULL)", (key, status, D, now - age * 86400))
     raw = sqlite3.connect(store.path)
-    for table, column in (("records", "envelope_to"), ("records", "override"), ("reports", "detail")):
+    for table, column in (("records", "envelope_to"), ("records", "override"), ("reports", "detail"), ("reports", "sent_by"), ("reports", "auth")):
         raw.execute(f"ALTER TABLE {table} DROP COLUMN {column}")
     raw.commit()
     raw.close()

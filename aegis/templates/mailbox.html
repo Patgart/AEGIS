@@ -46,12 +46,22 @@
 {% endif %}
 
 {% if m.enabled %}
-<h2>Trust in these reports</h2>
-<p>The address for DMARC reports is public, so anybody can send a forged report to it. A forged report could make a sender look fine that is not. Reports of the last 30 days came from:</p>
-<p>{% for o in reporters %}{{ o.org }} ({{ o.n }}){{ ", " if not loop.last }}{% else %}nobody yet{% endfor %}</p>
-{% if m.trusted %}<p><span class="tag good">Trusted</span> AEGIS uses these reports when it advises on the DMARC policy.</p>
-{% else %}<p><span class="tag warn">Not confirmed</span> AEGIS shows the results, but does not call a stricter DMARC policy safe until you confirm that these reporters look right.</p>{% endif %}
-<form method="post" action="/mailboxes/{{ m.id }}/trust"><button class="quiet" name="trusted" value="{{ "" if m.trusted else "yes" }}">{{ "Withdraw trust" if m.trusted else "Trust these reports" }}</button></form>
+<h2 id="trust">Trust in these reports</h2>
+<p>The address for DMARC reports is public, so anybody can send a forged report to it, also under a known name. AEGIS shows all reports, but its advice on the DMARC policy uses only those from reporters you trust.</p>
+{% if m.trusted %}<p><span class="tag good">All trusted</span> This includes reporters that appear later.</p>
+<form method="post" action="/mailboxes/{{ m.id }}/trust"><button class="quiet" name="trusted" value="">Choose reporters one by one</button></form>
+{% elif reporters %}
+{% macro rows(list) %}<div class="scroll"><table><thead><tr><th>Trust</th><th>Reporter</th><th>Sent from</th><th class="num">Mails</th><th class="num">Reports</th><th class="num">Address proven</th></tr></thead><tbody>
+{% for o in list %}<tr><td>{% if o.sent_by is not none %}<input type="hidden" name="shown" value="{{ o.value }}"><input type="checkbox" name="reporter" value="{{ o.value }}" aria-label="Trust {{ o.org }} from {{ o.sent_by or "an unknown address" }}"{% if o.trusted %} checked{% endif %}>{% else %}{{ "yes" if o.trusted else "no" }}{% endif %}</td><td>{{ o.org }}</td><td>{{ o.sent_by or ("not clear" if o.sent_by is not none else "read by an older version") }}</td><td class="num">{{ "{:,}".format(o.mails) }}</td><td class="num">{{ o.n }}</td><td class="num">{{ o.proven }} of {{ o.n }}</td></tr>{% endfor %}</tbody></table></div>{% endmacro %}
+<p>The trusted reporters cover <strong>{{ "%.1f"|format(100 * covered) }} %</strong> of the mail in the last 30 days. {% if covered >= 0.95 %}That is enough for the advice.{% else %}The advice needs 95 %, so the few large reporters at the top are enough.{% endif %}</p>
+<p>Check that the sending address belongs to the reporter. "Address proven" counts the mails that passed DMARC themselves.{% if reporters|selectattr("sent_by", "none")|list %} After an update, AEGIS reads the mails of the last 28 days again to learn the address. Older reports follow your choice for the same name.{% endif %}</p>
+<form method="post" action="/mailboxes/{{ m.id }}/reporters">
+{{ rows(reporters[:10]) }}
+{% if reporters|length > 10 %}<details><summary>{{ reporters|length - 10 }} smaller reporters</summary>{{ rows(reporters[10:]) }}</details>{% endif %}
+<button>Save my choice</button></form>
+<form class="inline" method="post" action="/mailboxes/{{ m.id }}/trust"><button class="quiet" name="trusted" value="yes">Trust all, also new ones</button></form>
+<details><summary>How sure is "Address proven"?</summary><p>AEGIS reads the result from the header Authentication-Results, which your mail server adds when a mail arrives. If your server adds none, the sender could have written it. With 0 everywhere, your server probably adds no such header, and you can judge only by the address.</p></details>
+{% else %}<p>No report arrived in the last 30 days.</p>{% endif %}
 {% endif %}
 
 <h2>Remove</h2>

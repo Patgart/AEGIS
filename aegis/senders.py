@@ -23,6 +23,11 @@ DECISIONS = {"own": "Ours", "forwarder": "Forwards our mail", "gateway": "Checks
 # Security services that check mail in the middle of its way and hand it back to the customer's own mail server, with the name in
 # their ARC seal. Source: Check Point, Harmony Email admin guide, "Trusted ARC Sealers".
 GATEWAYS = {"cloud-sec-av.com": ("Check Point Harmony Email", "checkpointcloudsec.com")}
+# Reports that may carry advice. Anybody can write any name into a report, so the sending domain belongs to the choice. Reports that were
+# stored without it follow the choice for their name. Without a mailbox, nobody can be asked any more.
+TRUSTED = ("(r.mailbox_id IS NULL OR EXISTS (SELECT 1 FROM mailboxes m WHERE m.id=r.mailbox_id AND m.trusted) OR EXISTS (SELECT 1 FROM "
+           "reporters t WHERE t.mailbox_id=r.mailbox_id AND t.org=r.org AND (r.sent_by IS NULL OR t.sent_by=r.sent_by)))")
+ENOUGH = 0.95  # share of the mail that trusted reporters must cover
 MICROSOFT = "Enterprise Outlook"  # reports with this name come from Microsoft 365, where companies also see their own mail
 FINE = 0.98  # with this pass rate a sender works; the rest is usually lost on the way through forwarding
 MIN_FAILED = 5
@@ -91,8 +96,9 @@ def key_of(ip, host) -> str:
     return (registrable(host) or host) if host else origin.owned(ip) or network(ip)
 
 
-def groups(db, domain, in_spf=()) -> list[dict]:
+def groups(db, domain, in_spf=(), only_trusted=False) -> list[dict]:
     """The senders of the last 30 days. Servers of one organisation count as one sender."""
+    trusted = f"AND {TRUSTED} " if only_trusted else ""
     since, found, own, in_spf = now() - MONTH, {}, registrable(domain), set(in_spf)
     decided = {r["sender"]: r for r in db.execute("SELECT * FROM decisions WHERE domain=?", (domain,))}
 
@@ -110,7 +116,7 @@ def groups(db, domain, in_spf=()) -> list[dict]:
             "sum(CASE WHEN x.envelope_to=r.domain OR x.envelope_to IN (SELECT name FROM domains) THEN x.count ELSE 0 END) AS home, "
             "sum(CASE WHEN x.override='arc' AND NOT x.dkim_aligned AND NOT x.spf_aligned THEN x.count ELSE 0 END) AS arc "
             "FROM records x JOIN reports r ON r.id=x.report LEFT JOIN hosts h ON h.ip=x.ip "
-            "WHERE r.domain=? AND r.end>=? GROUP BY x.ip", (MICROSOFT, domain, since)):
+            f"WHERE r.domain=? AND r.end>=? {trusted}GROUP BY x.ip", (MICROSOFT, domain, since)):
         g = group(row["ip"], row["host"])
         for field in ("mails", "passed", "dkim", "spf", "microsoft", "named", "home", "arc"):
             g[field] += row[field]
@@ -119,7 +125,7 @@ def groups(db, domain, in_spf=()) -> list[dict]:
         g["in_spf"] |= row["ip"] in in_spf
     for row in db.execute(
             "SELECT x.ip, h.name AS host, x.dkim, x.spf, sum(x.count) AS mails FROM records x JOIN reports r ON r.id=x.report "
-            "LEFT JOIN hosts h ON h.ip=x.ip WHERE r.domain=? AND r.end>=? AND NOT x.dkim_aligned AND NOT x.spf_aligned "
+            f"LEFT JOIN hosts h ON h.ip=x.ip WHERE r.domain=? AND r.end>=? AND NOT x.dkim_aligned AND NOT x.spf_aligned {trusted}"
             "GROUP BY x.ip, x.dkim, x.spf", (domain, since)):
         g = group(row["ip"], row["host"])
         for kind, target in (("dkim", "signed"), ("spf", "envelope")):
@@ -197,9 +203,9 @@ NEXT = {"none": "quarantine", "quarantine": "reject"}
 
 def in_force_since(db, domain, policy) -> int:
     """Since when all reports name this policy, 0 if none does. Works also for the time before AEGIS was installed."""
-    other = db.execute("SELECT max(end) FROM reports WHERE domain=? AND policy_domain=? AND lower(coalesce(json_extract(policy,'$.p'),''))!=?",
-                       (domain, domain, policy)).fetchone()[0] or 0
-    return db.execute("SELECT min(begin) FROM reports WHERE domain=? AND policy_domain=? AND begin>=?",
+    other = db.execute("SELECT max(end) FROM reports r WHERE domain=? AND policy_domain=? AND lower(coalesce(json_extract(policy,'$.p'),''))!=? "
+                       f"AND {TRUSTED}", (domain, domain, policy)).fetchone()[0] or 0
+    return db.execute(f"SELECT min(begin) FROM reports r WHERE domain=? AND policy_domain=? AND begin>=? AND {TRUSTED}",
                       (domain, domain, other)).fetchone()[0] or 0
 
 
@@ -224,24 +230,30 @@ def advice(db, domain, state, senders) -> dict | None:
     if policy == "reject" and not testing:
         return {"state": "done", "policy": policy}
     target = policy if testing else NEXT[policy]
+    basis = groups(db, domain, state["facts"].get("in_spf", ()), only_trusted=True)
+    every = sum(g["mails"] for g in senders)
+    trusted, untrusted = sum(g["mails"] for g in basis) / every if every else 1, []
+    if trusted < ENOUGH:
+        untrusted = [dict(r) for r in db.execute(
+            f"SELECT DISTINCT m.id, m.name FROM reports r JOIN mailboxes m ON m.id=r.mailbox_id WHERE r.domain=? AND r.end>=? AND NOT {TRUSTED}",
+            (domain, now() - MONTH))]
     at, todo = now(), []
     since = in_force_since(db, domain, policy)
-    latest = db.execute("SELECT max(end) FROM reports WHERE domain=? AND end<=?", (domain, at + DAY)).fetchone()[0] or 0
-    days = db.execute("SELECT count(DISTINCT end/86400) FROM reports WHERE domain=? AND end>=?", (domain, at - MONTH)).fetchone()[0]
+    latest = db.execute(f"SELECT max(end) FROM reports r WHERE domain=? AND end<=? AND {TRUSTED}", (domain, at + DAY)).fetchone()[0] or 0
+    days = db.execute(f"SELECT count(DISTINCT end/86400) FROM reports r WHERE domain=? AND end>=? AND {TRUSTED}", (domain, at - MONTH)).fetchone()[0]
     age = (at - since) // DAY if since else 0
-    if age < 30:
+    if not trusted:
+        pass  # without a trusted reporter there is nothing to count yet
+    elif age < 30:
         todo.append(f"Collect reports under the present policy for 30 days. So far there are {age}, because some mail is sent only once a month.")
     elif days < 15:
         todo.append(f"Reports arrived on only {days} of the last 30 days. That is too few to know all senders. Wait for more, or check the rua address.")
-    if since and latest < at - 4 * DAY:
+    if trusted and since and latest < at - 4 * DAY:
         todo.append("The latest report is older than four days. Check whether the mailbox is still read.")
-    untrusted = [dict(r) for r in db.execute(
-        "SELECT DISTINCT m.id, m.name FROM reports r JOIN mailboxes m ON m.id=r.mailbox_id WHERE r.domain=? AND r.end>=? AND m.trusted=0",
-        (domain, at - MONTH))]
-    if any(g["pending"] for g in senders):
+    if any(g["pending"] for g in basis):
         todo.append("AEGIS still looks up the names of some senders. This takes a few minutes.")
-    ask = sum(g["ask"] for g in senders)
-    if own := [g["sender"] for g in senders if g["decision"] == "own" and not g["works"] and not g["small"]]:
+    ask = sum(g["ask"] for g in basis)
+    if own := [g["sender"] for g in basis if g["decision"] == "own" and not g["works"] and not g["small"]]:
         todo.append(f"Repair your own senders whose mail fails: {', '.join(own[:5])}{' and others' if len(own) > 5 else ''}.")
     if serious := [r["title"] for r in db.execute("SELECT key, title FROM findings WHERE domain=?", (domain,)) if r["key"].startswith(SERIOUS)]:
         todo.append(f"Solve first: {serious[0]}{f' and {len(serious) - 1} more' if len(serious) > 1 else ''}.")
@@ -255,7 +267,7 @@ def advice(db, domain, state, senders) -> dict | None:
     for g in senders:
         lost["gateway" if g["gateway"] else g["decision"] or "open"] += g["failed"]
     mails, passed = sum(g["mails"] for g in senders), sum(g["passed"] for g in senders)
-    return {"state": "wait" if todo or untrusted or ask else "ready", "untrusted": untrusted, "ask": ask, "policy": policy, "target": target, "todo": todo, "age": age, "mails": mails,
+    return {"state": "wait" if todo or untrusted or ask else "ready", "untrusted": untrusted, "trusted": trusted, "ask": ask, "policy": policy, "target": target, "todo": todo, "age": age, "mails": mails,
             "failed": mails - passed, "lost": dict(lost), "silent": bool(mails) and not passed,
             "value": (value := record_with(dmarc["record"], target)), "record": f'_dmarc.{domain}. TXT "{value}"', "sp": found.get("sp", ""),
             "spf_only": [g["sender"] for g in senders if spf_only(g)],

@@ -25,7 +25,7 @@
 <p><a href="/domains/{{ d.name }}/try?kind=DMARC&amp;value={{ step.value|urlencode }}">Try this record first</a></p>
 {% else %}<p><span class="tag warn">Not yet</span> The policy is {{ step.policy }}. Before you move to {{ step.target }}:</p>
 <ul>{% for t in step.todo %}<li>{{ t }}</li>{% endfor %}
-{% for m in step.untrusted %}<li>{% if me.role == "admin" %}<a href="/mailboxes/{{ m.id }}">Confirm that the reports in {{ m.name }} can be trusted</a>{% else %}An administrator must confirm that the reports in {{ m.name }} can be trusted{% endif %}.</li>{% endfor %}
+{% for m in step.untrusted %}<li>{% if me.role == "admin" %}<a href="/mailboxes/{{ m.id }}#trust">Choose the reporters you trust in {{ m.name }}</a>{% else %}An administrator must choose the trusted reporters in {{ m.name }}{% endif %}. They cover {{ pct(step.trusted, 1) }} of the mail so far, 95 % are needed.</li>{% endfor %}
 {% if step.ask %}<li><a href="/domains/{{ d.name }}/senders">Decide about {{ step.ask }} {{ "sender" if step.ask == 1 else "senders" }}</a>.</li>{% endif %}</ul>{% endif %}
 {% if step.mails %}<p>With {{ step.target }}, {{ "{:,}".format(step.failed) }} of {{ "{:,}".format(step.mails) }} mails in the last 30 days would have {{ "gone to spam" if step.target == "quarantine" else "been refused" }}{% if step.failed %}:
 {% for key, label in (("own", "from senders you marked as yours"), ("gateway", "from your mail security service"), ("forwarder", "from forwarding"), ("foreign", "from senders that are not yours"), ("open", "from senders without a decision")) if step.lost.get(key) %}{{ "{:,}".format(step.lost[key]) }} {{ label }}{{ ", " if not loop.last }}{% endfor %}{% endif %}.</p>{% endif %}

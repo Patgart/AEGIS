@@ -1,3 +1,4 @@
+import json
 import re
 import time
 
@@ -165,6 +166,36 @@ def test_report_text_is_escaped(admin):
     text = "".join(admin.get(f"/domains/example.com{view}").text for view in ("", "/senders", "/dns", "/reports", "/manage"))
     assert "alert(1)" in text
     assert "<script>" not in text and "<b>" not in text and "<i>" not in text and "100.0 %" in text
+
+
+def test_reporters_are_trusted_one_by_one(admin):
+    store, now = admin.app_.state.store, web.now()
+    sync.add_domain(store, "example.com")
+    admin.post("/mailboxes", data=EWS)
+    with store.db() as db:
+        db.execute("UPDATE mailboxes SET enabled=1")
+        for org, address, mails in (("big", "big.example", 95), ('small "<i>"', "small.example", 5)):
+            sync.save_report(db, 1, "example.com", {
+                "policy_domain": "example.com", "org": org, "report_id": org, "begin": now - 9, "end": now, "policy": {"p": "none"},
+                "sent_by": address, "auth": "pass", "records": [
+                    {"ip": "8.8.8.8", "count": mails, "disposition": None, "dkim_aligned": True, "spf_aligned": False, "header_from": None,
+                     "dkim": [], "spf": []}]})
+
+    def chosen():
+        with store.db() as db:
+            return {tuple(r) for r in db.execute("SELECT org, sent_by FROM reporters")}
+
+    text = admin.get("/mailboxes/1").text
+    assert "cover <strong>0.0 %" in text and "<i>" not in text and "1 of 1" in text
+    big, small = '["big", "big.example"]', json.dumps(['small "<i>"', "small.example"])
+    text = admin.post("/mailboxes/1/reporters", data={"shown": [big, small], "reporter": [big, '["x", "y"]']}).text
+    assert chosen() == {("big", "big.example")} and "cover <strong>95.0 %" in text and "That is enough" in text
+    admin.post("/mailboxes/1/reporters", data={"shown": [small], "reporter": [small]})
+    assert len(chosen()) == 2, "a reporter that was not shown keeps its state"
+    admin.post("/mailboxes/1/reporters", data={"shown": [big, small]})
+    assert not chosen()
+    assert admin.post("/mailboxes/1/reporters", data={"shown": ["{"]}).status_code == 400
+    assert "All trusted" in admin.post("/mailboxes/1/trust", data={"trusted": "yes"}).text
 
 
 def test_alert_settings(admin, monkeypatch):

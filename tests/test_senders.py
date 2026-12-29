@@ -189,6 +189,43 @@ def test_untrusted_mailbox_gives_no_basis_for_advice(store, site):
     assert site.look()[1]["state"] == "ready"
 
 
+def from_reporter(store, org, sent_by, ip, mails, ok=True, days=range(1, 40, 2)):
+    now = int(time.time())
+    with store.db() as db:
+        for day in days:
+            sync.save_report(db, 1, D, {
+                "policy_domain": D, "org": org, "report_id": f"{sent_by}{day}", "begin": now - day * DAY - 86399, "end": now - day * DAY,
+                "policy": {"p": "none"}, "sent_by": sent_by, "auth": "pass",
+                "records": [{"ip": ip, "count": mails, "disposition": "none", "dkim_aligned": ok, "spf_aligned": False, "header_from": D,
+                             "dkim": [], "spf": []}]})
+
+
+def trust(store, *pairs):
+    with store.db() as db:
+        db.execute("DELETE FROM reporters")
+        db.executemany("INSERT INTO reporters VALUES (1,?,?)", pairs)
+
+
+def test_advice_uses_only_trusted_reporters(store, site):
+    with store.db() as db:
+        db.execute("UPDATE mailboxes SET trusted=0")
+    from_reporter(store, "big", "big.example", "8.8.1.7", 1000)
+    from_reporter(store, "small", "small.example", "8.8.5.5", 10, ok=False)
+    step = site.look()[1]
+    assert step["state"] == "wait" and step["trusted"] == 0 and step["ask"] == 0
+    trust(store, ("big", "other.example"))
+    assert site.look()[1]["trusted"] == 0, "a known name from another address must not count"
+    trust(store, ("small", "small.example"))
+    step = site.look()[1]
+    assert step["untrusted"] and step["trusted"] < 0.02 and step["ask"] == 1
+    trust(store, ("big", "big.example"))
+    found, step = site.look()
+    assert step["state"] == "ready" and step["ask"] == 0 and found["8.8.5.0/24"]["ask"], step
+    from_reporter(store, "big", "forged.example", "8.8.6.6", 100, ok=False)
+    step = site.look()[1]
+    assert step["state"] == "wait" and step["untrusted"] and step["ask"] == 0
+
+
 def test_sender_without_signature(store, site):
     now = int(time.time()) - DAY
     with store.db() as db:

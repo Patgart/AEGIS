@@ -12,6 +12,7 @@ import re
 import resource
 import struct
 import sys
+from email.utils import parseaddr
 
 MEMORY = 1024 * 1024 * 1024
 MAX_REPORTS = 20
@@ -23,6 +24,13 @@ def limit():
     resource.setrlimit(resource.RLIMIT_FSIZE, (0, 0))
     resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
     resource.setrlimit(resource.RLIMIT_NPROC, (0, 0))
+
+
+def sent_by(message):
+    """The domain in the From line of the mail that carries the report, '' if that is unclear."""
+    lines = message.get_all("From") or []
+    address = parseaddr(str(lines[0]))[1] if len(lines) == 1 else ""
+    return address.rpartition("@")[2].strip().rstrip(".").lower()[:253]
 
 
 def candidates(message):
@@ -64,7 +72,8 @@ def parse(raw):
         except (ParserError, ValueError, KeyError, TypeError, AttributeError) as e:
             text = str(e)
             errors.append("The report has no data rows" if text == "Missing field: 'record'" else text[:300])
-    return {"reports": reports, "errors": errors, "auth": auth_note(message)}
+    auth, address = auth_note(message), sent_by(message)
+    return {"reports": [{**r, "sent_by": address, "auth": auth} for r in reports], "errors": errors, "auth": auth}
 
 
 def recipient(value):

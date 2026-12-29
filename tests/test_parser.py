@@ -19,6 +19,7 @@ def parser():
 def test_reads_every_packing(parser, kind):
     result = parser.parse(reports.mail(reports.xml(), kind, auth="mx.example.com; dmarc=pass header.from=receiver.example"))
     assert result["errors"] == [] and result["auth"] == "pass"
+    assert (result["reports"][0]["sent_by"], result["reports"][0]["auth"]) == ("receiver.example", "pass")
     [r] = result["reports"]
     assert (r["policy_domain"], r["org"], r["policy"]["p"]) == ("example.com", "receiver.example", "none")
     assert [(x["ip"], x["count"], x["dkim_aligned"], x["spf_aligned"]) for x in r["records"]] == [
