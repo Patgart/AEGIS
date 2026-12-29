@@ -132,7 +132,7 @@ class GraphConnector(Connector):
             raise StepError(step, f"Signed in, but the mailbox may not be read. {WAIT}", detail)
         if status == 404:
             raise StepError(step, "Microsoft does not find this mailbox or folder.", detail)
-        raise StepError(step, "Microsoft Graph reported an error.", detail)
+        raise StepError(step, "Microsoft Graph reported an error.", detail, busy=status == 429)
 
     def _mailbox(self, address):
         return f"{GRAPH}/users/{_quote(address)}"

@@ -62,6 +62,7 @@ class ImapConnector(Connector):
         try:
             status, data = self.imap.uid(*args)
         except (imaplib.IMAP4.error, OSError) as e:
+            self.imap = None  # it is in an unknown state; the next request opens a new one
             raise StepError("read", "The IMAP connection failed. AEGIS will try again.", str(e)) from e
         if status != "OK":
             raise StepError("read", "The server refused to read the folder.", str(data))

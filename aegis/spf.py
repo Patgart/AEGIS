@@ -9,6 +9,7 @@ TERM = re.compile(r"([+?~-]?)(all|include|a|mx|ptr|ip4|ip6|exists)(?::([^/]*(?:/
 MODIFIER = re.compile(r"([a-z][a-z0-9_.-]*)=(.*)", re.I)
 RESULT = {"+": "pass", "": "pass", "-": "fail", "~": "softfail", "?": "neutral"}
 MAX_LOOKUPS = 10
+WIDE = {4: 8, 6: 16}  # shorter prefixes cover more than any mail service needs
 MAX_VOID = 2  # lookups that find nothing
 
 
@@ -78,21 +79,38 @@ class Tree:
     bad: list = field(default_factory=list)  # (where, entry, reason)
     void: list = field(default_factory=list)  # entries whose lookup finds nothing
     crowded: list = field(default_factory=list)  # (name, number of mail servers) of mx entries above the limit
+    wide: list = field(default_factory=list)  # (where, entry) that let a large part of the internet pass
     unknown: bool = False
+
+
+def _wide(term) -> str:
+    """The entry as text if it lets too many addresses pass."""
+    qualifier, mechanism, value, prefix = term
+    if RESULT[qualifier] != "pass":
+        return ""
+    if mechanism in ("ip4", "ip6"):
+        return f"{mechanism}:{value}" if value.prefixlen < WIDE[value.version] else ""
+    v4, _, v6 = prefix.partition("//")
+    v4 = v4.lstrip("/")
+    return f"{mechanism}{':' + value if value else ''}{prefix}" if v4 and int(v4) < WIDE[4] or v6 and int(v6) < WIDE[6] else ""
 
 
 def tree(dns, name, record_text) -> Tree:
     """Follow includes and redirects of one record. The count is the most a receiver can need, for a server that matches nothing."""
     result = Tree()
 
-    def walk(at, text, path):
+    def walk(at, text, path, passes=True):
         record = parse(text)
         result.bad += [(at, w, "") for w in record.bad]
         end = next((i for i, (_, m, _, _) in enumerate(record.terms) if m == "all"), None)
-        links = [(m, v or at, prefix) for _, m, v, prefix in record.terms[:end] if m in ("include", "a", "mx", "ptr", "exists")]
+        if passes:
+            result.wide += [(at, w) for w in map(_wide, record.terms[:end]) if w]
+            if end is not None and len(path) > 1 and RESULT[record.terms[end][0]] == "pass":
+                result.wide.append((at, "+all"))
+        links = [(m, v or at, prefix, RESULT[q] == "pass") for q, m, v, prefix in record.terms[:end] if m in ("include", "a", "mx", "ptr", "exists")]
         if record.redirect and end is None:
-            links.append(("redirect", record.redirect, ""))
-        for mechanism, target, prefix in links:
+            links.append(("redirect", record.redirect, "", True))
+        for mechanism, target, prefix, good in links:
             result.lookups += 1
             if result.lookups > 50:
                 return
@@ -109,7 +127,7 @@ def tree(dns, name, record_text) -> Tree:
                 if target in path:
                     result.bad.append((at, shown, "It leads back to itself."))
                 elif inner:
-                    walk(target, inner, path | {target})
+                    walk(target, inner, path | {target}, passes and good)
             elif mechanism == "mx":
                 answer = dns.get(target, "MX")
                 found, problem = bool(answer.values) or not answer.known, "" if answer.known else "unknown"

@@ -2,7 +2,7 @@
 {% block title %}Overview - AEGIS{% endblock %}
 {% block main %}
 {% from "parts.html" import finding, area, outcome, pct, bar %}
-{% for i in system %}<p class="error" role="alert"><strong>{{ i.title }}.</strong> {{ i.text }} <a href="/mailboxes/{{ i.mailbox }}">Open the mailbox</a></p>{% endfor %}
+{% for i in system %}<p {% if i.level %}class="error" role="alert"{% else %}class="muted"{% endif %}><strong>{{ i.title }}.</strong> {{ i.text }}{% if i.mailbox %} <a href="/mailboxes/{{ i.mailbox }}">Open the mailbox</a>{% endif %}</p>{% endfor %}
 {% if alert_error %}<p class="error" role="alert"><strong>Alerts cannot be sent.</strong> {{ alert_error.text }} <a href="/settings">Open the settings</a></p>{% endif %}
 {% if lost and me.role != "admin" %}<p class="error" role="alert"><strong>Reports are not being read at the moment.</strong> Results about your mail are out of date. Ask your administrator.</p>{% endif %}
 {% if domains %}

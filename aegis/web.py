@@ -26,6 +26,7 @@ from fastapi.templating import Jinja2Templates
 from starlette.middleware.sessions import SessionMiddleware
 
 from . import __version__, alerts, chart, checks, claims, codes, explain, flow, origin, senders, sync, trial, watch
+from .connectors import connect
 from .connectors.base import StepError
 from .connectors.graph import new_certificate
 from .dnsclient import clean_domain
@@ -581,6 +582,45 @@ def create_app(data_dir=None, secrets_dir=None) -> FastAPI:
             raise HTTPException(404, "This connection has no certificate.")
         return cert_file(store.decrypt(row["secret"]))
 
+    @app.post("/mailboxes/{mailbox_id}/certificate", dependencies=admin_only)
+    def renew_certificate(mailbox_id: int):
+        """Prepare a second certificate. The present one stays in use until the new one has passed the test."""
+        row = mailbox(mailbox_id)
+        if row["kind"] != "graph":
+            raise HTTPException(404, "This connection has no certificate.")
+        secret = {**store.decrypt(row["secret"]), "next": new_certificate()}
+        with store.db() as db:
+            db.execute("UPDATE mailboxes SET secret=? WHERE id=? AND secret=?", (store.encrypt(secret), mailbox_id, row["secret"]))
+        return go(f"/mailboxes/{mailbox_id}#certificate")
+
+    def prepared(row):
+        following = store.decrypt(row["secret"]).get("next") if row["kind"] == "graph" else None
+        if not following:
+            raise HTTPException(404, "No new certificate is prepared for this connection.")
+        return following
+
+    @app.get("/mailboxes/{mailbox_id}/next-certificate.cer", dependencies=admin_only)
+    def prepared_certificate(mailbox_id: int):
+        return cert_file(prepared(mailbox(mailbox_id)))
+
+    @app.post("/mailboxes/{mailbox_id}/certificate/use", dependencies=admin_only)
+    def use_certificate(request: Request, mailbox_id: int):
+        row = mailbox(mailbox_id)
+        following = prepared(row)
+        try:
+            with connect("graph", json.loads(row["config"]), following) as c:
+                list(c.checks())
+        except StepError as e:
+            return mailbox_page(request, row, 400, renewal={"text": e.advice, "detail": e.detail})
+        with store.db() as db:
+            changed = db.execute("UPDATE mailboxes SET secret=? WHERE id=? AND secret=?",
+                                 (store.encrypt(following), mailbox_id, row["secret"])).rowcount
+        if not changed:
+            raise HTTPException(409, "The connection was changed meanwhile. Please try again.")
+        if row["enabled"]:
+            syncer.request(mailbox_id)
+        return go(f"/mailboxes/{mailbox_id}?renewed=1#certificate")
+
     def cert_file(cert):
         return Response(cert["certificate"], media_type="application/x-x509-ca-cert",
                         headers={"Content-Disposition": 'attachment; filename="aegis.cer"'})
@@ -636,8 +676,11 @@ def create_app(data_dir=None, secrets_dir=None) -> FastAPI:
         return go(f"/mailboxes/{mailbox_id}")
 
     @app.get("/mailboxes/{mailbox_id}", dependencies=admin_only)
-    def show_mailbox(request: Request, mailbox_id: int):
-        row = mailbox(mailbox_id)
+    def show_mailbox(request: Request, mailbox_id: int, renewed: str = ""):
+        return mailbox_page(request, mailbox(mailbox_id), renewed=bool(renewed))
+
+    def mailbox_page(request, row, status=200, **values):
+        mailbox_id = row["id"]
         config = json.loads(row["config"])
         secret = store.decrypt(row["secret"])
         with store.db() as db:
@@ -651,21 +694,23 @@ def create_app(data_dir=None, secrets_dir=None) -> FastAPI:
         reporters = [{**dict(r), "value": json.dumps([r["org"], r["sent_by"] or ""])} for r in found]
         mails = sum(r["mails"] for r in reporters)
         covered = sum(r["counted"] for r in reporters) / mails if mails else 0
-        return page(request, "mailbox.html", m=row, reporters=reporters, covered=covered, c=config, script=script(row["kind"], config),
+        return page(request, "mailbox.html", status, m=row, reporters=reporters, covered=covered, c=config, script=script(row["kind"], config),
                     cert=public(secret) if row["kind"] == "graph" else None, stats=stats(mailbox_id),
-                    refresh=bool(row["progress"]))
+                    following=public(secret["next"]) if secret.get("next") else None, refresh=bool(row["progress"]), **values)
 
     def stats(mailbox_id):
         with store.db() as db:
             return {
                 "status": {r[0]: r[1] for r in db.execute(
                     "SELECT status, count(*) FROM messages WHERE mailbox_id=? GROUP BY status", (mailbox_id,))},
+                "waiting": db.execute("SELECT count(*) FROM retries WHERE mailbox_id=?", (mailbox_id,)).fetchone()[0],
                 "auth": {r[0]: r[1] for r in db.execute(
                     "SELECT auth, count(*) FROM messages WHERE mailbox_id=? AND auth IS NOT NULL AND status!='ignored' "
                     "GROUP BY auth", (mailbox_id,))},
                 "errors": [dict(r) for r in db.execute(
-                    "SELECT detail, count(*) AS n, max(received) AS last FROM messages WHERE mailbox_id=? AND detail IS NOT NULL "
-                    "GROUP BY detail ORDER BY n DESC LIMIT 20", (mailbox_id,))],
+                    "SELECT detail, count(*) AS n, max(received) AS last FROM (SELECT detail, received FROM messages WHERE mailbox_id=? "
+                    "AND detail IS NOT NULL UNION ALL SELECT detail, received FROM retries WHERE mailbox_id=?) "
+                    "GROUP BY detail ORDER BY n DESC LIMIT 20", (mailbox_id, mailbox_id))],
                 "oldest": db.execute("SELECT min(received) FROM messages WHERE mailbox_id=? AND status!='ignored'",
                                      (mailbox_id,)).fetchone()[0],
             }
@@ -733,7 +778,8 @@ def create_app(data_dir=None, secrets_dir=None) -> FastAPI:
             lines.append(f"{state:7}{step['step']}: {step['text']}" + (f" [{step['detail']}]" if step["detail"] else ""))
         lines += ["", f"Last complete read: {_time(row['last_ok'])}", f"Whole window read: {_time(row['full_scan_at'])}",
                   f"Oldest report mail: {_time(s['oldest'])}",
-                  "Messages: " + (", ".join(f"{k} {v}" for k, v in s["status"].items()) or "none"),
+                  "Messages: " + (", ".join(f"{k} {v}" for k, v in s["status"].items()) or "none")
+                  + (f", refused by the server {s['waiting']}" if s["waiting"] else ""),
                   "DMARC result in the mail header: " + (", ".join(f"{k} {v}" for k, v in s["auth"].items()) or "none read")]
         if row["last_error"]:
             e = json.loads(row["last_error"])
@@ -856,6 +902,7 @@ def create_app(data_dir=None, secrets_dir=None) -> FastAPI:
             raise HTTPException(400, "This choice does not exist.")
         with store.db() as db:
             db.execute("UPDATE domains SET use=? WHERE name=?", (use, name))
+        monitor.request(name)  # the advice for a missing SPF record depends on it
         return go(f"/domains/{name}#policy")
 
     @app.post("/domains/{name}/changes")
@@ -1103,7 +1150,8 @@ def create_app(data_dir=None, secrets_dir=None) -> FastAPI:
     def settings_page(request, status=200, **values):
         smtp = alerts.settings(store) or {"port": "587", "security": "starttls"}
         values = {"servers": " ".join(json.loads(store.setting("dns_servers", "[]"))), "smtp": smtp,
-                  "alerts_on": bool(alerts.settings(store)), "alert_error": json.loads(store.setting("alert_error") or "null"), **values}
+                  "alerts_on": bool(alerts.settings(store)), "alert_error": json.loads(store.setting("alert_error") or "null"),
+                  "look": store.setting("version_check") != "off", "version_seen": json.loads(store.setting("version_seen", "{}")), **values}
         values["smtp"] = {k: v for k, v in values["smtp"].items() if k != "password"}
         return page(request, "settings.html", status, **values)
 
@@ -1144,6 +1192,11 @@ def create_app(data_dir=None, secrets_dir=None) -> FastAPI:
         except StepError as e:
             return settings_page(request, 400, smtp=config, error=e.advice, detail=e.detail)
         alerts.save(store, config)
+        return go("/settings")
+
+    @app.post("/settings/versions", dependencies=admin_only)
+    def save_versions(look: Annotated[str, Form()] = ""):
+        store.set_setting("version_check", "on" if look == "yes" else "off")
         return go("/settings")
 
     @app.post("/settings/alerts/off", dependencies=admin_only)

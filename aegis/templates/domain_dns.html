@@ -27,7 +27,7 @@
 </tbody></table></div>{% endif %}
 <form method="post" action="/domains/{{ d.name }}/names">
 <label>More names to check <span class="muted">(optional)</span><textarea name="names" rows="4" spellcheck="false" placeholder="shop.{{ d.name }}">{{ extra|join("\n") }}</textarea>
-<small>One per line. AEGIS already checks the names in your reports and a few common ones. It cannot list a zone by itself.</small></label>
+<small>One per line. AEGIS already checks the names in your reports and about sixty common ones. It cannot list a zone by itself, so add the others.</small></label>
 <button class="quiet">Save names</button></form>
 {% else %}<p><span class="tag info">Checking</span> The first check takes up to a minute.</p>{% endif %}
 {% endblock %}

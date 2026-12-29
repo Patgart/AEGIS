@@ -10,7 +10,7 @@ from datetime import UTC, datetime, timedelta
 from .connectors import connect
 from .connectors.base import MessageError, StepError
 from .parser import Parser, ParserFailed
-from .store import now
+from .store import FUTURE, now
 
 log = logging.getLogger("aegis.sync")
 
@@ -18,6 +18,9 @@ INTERVAL = 15 * 60
 WINDOW = timedelta(days=396)  # 13 months
 OVERLAP = timedelta(days=3)
 FULL_SCAN = 24 * 3600  # catches mail that was moved into the folder later
+RETRY = 3 * 3600  # the pause before a message is tried again grows by this
+PAUSES = 8  # at most a day. AEGIS never gives up, because the server may have been the reason
+IN_A_ROW = 3  # with so many failures, the problem is the server and not the message
 SUBJECT = re.compile(r"report[\s-]*domain|report-id|submitter:|dmarc", re.I)
 FILE = re.compile(r"\.(xml|xml\.gz|gz|zip)$", re.I)
 
@@ -118,13 +121,14 @@ class Syncer:
             if row is None:
                 return
             seen = {r["key"] for r in db.execute("SELECT key FROM messages WHERE mailbox_id=?", (mailbox_id,))}
+            seen |= {r["key"] for r in db.execute("SELECT key FROM retries WHERE mailbox_id=? AND tried+min(tries,?)*?>?", (mailbox_id, PAUSES, RETRY, now()))}
         started = now()
         self._update(mailbox_id, last_try=started, progress="Connecting")
         full = (row["full_scan_at"] or 0) + FULL_SCAN <= started
         since = datetime.now(UTC) - WINDOW
         if not full and row["last_ok"]:
             since = max(since, datetime.fromtimestamp(row["last_ok"], UTC) - OVERLAP)
-        done = 0
+        done = failures = 0
         try:
             with connect(row["kind"], json.loads(row["config"]), self.store.decrypt(row["secret"])) as c, Parser() as parser:
                 for ref in c.messages(since):
@@ -134,8 +138,18 @@ class Syncer:
                     key = hashlib.sha256(ref.id.encode()).hexdigest()
                     if key in seen:
                         continue
-                    if not self._message(mailbox_id, key, ref, c, parser):
-                        return  # the mailbox was removed meanwhile
+                    try:
+                        if not self._message(mailbox_id, key, ref, c, parser):
+                            return  # the mailbox was removed meanwhile
+                        failures = 0
+                    except StepError as e:
+                        if e.busy or e.step in ("sign-in", "tls"):
+                            raise
+                        # One message must not keep AEGIS from reading the others. It is noted first, so that the next pass gets further.
+                        self._failed(mailbox_id, key, ref, e)
+                        failures += 1
+                        if failures >= IN_A_ROW:
+                            raise
                     seen.add(key)
                     done += 1
                     if done % 10 == 0:
@@ -165,10 +179,19 @@ class Syncer:
                     status, detail = "error", "; ".join(parsed["errors"])[:500]
         except (MessageError, ParserFailed) as e:
             status, detail = "error", str(e)[:500]
+        except StepError:
+            raise
+        except Exception as e:
+            log.exception("Reading a message failed unexpectedly")
+            raise StepError("read", "Unexpected error in AEGIS. See the container log.", type(e).__name__) from e
         with self.store.db() as db:
             if not db.execute("SELECT 1 FROM mailboxes WHERE id=?", (mailbox_id,)).fetchone():
                 return False
-            for report in parsed["reports"]:
+            db.execute("DELETE FROM retries WHERE mailbox_id=? AND key=?", (mailbox_id, key))
+            future = [r for r in parsed["reports"] if r["end"] > now() + FUTURE]
+            if future:
+                status, detail = "error", "The report is dated in the future"
+            for report in (r for r in parsed["reports"] if r not in future):
                 domain = report["policy_domain"][:253]
                 claimed = owner(db, domain)
                 if claimed is None:
@@ -181,11 +204,21 @@ class Syncer:
                        (mailbox_id, key, status, domain, detail, int(ref.received.timestamp()), auth))
         return True
 
+    def _failed(self, mailbox_id, key, ref, e):
+        """Try this message again later."""
+        detail, received = f"{e.advice} {e.detail}".strip()[:500], int(ref.received.timestamp())
+        with self.store.db() as db:
+            if not db.execute("SELECT 1 FROM mailboxes WHERE id=?", (mailbox_id,)).fetchone():
+                return
+            db.execute("INSERT INTO retries VALUES (?,?,1,?,?,?) ON CONFLICT DO UPDATE SET tries=tries+1, tried=excluded.tried, detail=excluded.detail",
+                       (mailbox_id, key, now(), received, detail))
+
     def _purge(self):
         limit = now() - int(WINDOW.total_seconds())
         with self.store.db() as db:
             db.execute("DELETE FROM reports WHERE end < ?", (limit - 7 * 86400,))
             db.execute("DELETE FROM messages WHERE received < ?", (limit - 7 * 86400,))
+            db.execute("DELETE FROM retries WHERE received < ?", (limit - 7 * 86400,))
 
 
 def save_report(db, mailbox_id, domain, r) -> bool:

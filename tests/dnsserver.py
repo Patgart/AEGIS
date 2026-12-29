@@ -57,11 +57,14 @@ class DnsServer:
                 response.set_rcode(dns.rcode.SERVFAIL)
                 return response
             alias = self.rrset(name, "CNAME")
+            above = self.records.get(("*." + name.partition(".")[2], "CNAME"))
+            if above and not any(n == name or n.endswith("." + name) for n, _ in self.records):
+                alias = dns.rrset.from_text_list(name + ".", 300, "IN", "CNAME", above)
             if alias is None or kind == "CNAME":
                 break
             response.answer.append(alias)
             name = alias[0].target.to_text(True).lower()
-        found = self.rrset(name, kind)
+        found = alias if kind == "CNAME" else self.rrset(name, kind)
         if found:
             response.answer.append(found)
             if (name, kind) in self.signatures:
