@@ -79,3 +79,13 @@ del, ins { border-radius:.2rem; padding:0 .15rem; } del { color:var(--bad); back
 .changes { min-width:46rem; }
 @media (max-width: 30rem) { .findings li { grid-template-columns:1fr; gap:.4rem; } .areas { grid-template-columns:1fr 1fr; } }
 td.below { padding-left:1.8rem; box-shadow:inset .25rem 0 0 var(--line); }
+.areas strong { font-size:1.25rem; } .areas .tag { white-space:normal; border-radius:.6rem; } .summary { min-width:44rem; } .summary .tag { white-space:normal; border-radius:.6rem; }
+@media print {
+  :root { color-scheme:light; --bg:#fff; --card:#fff; --text:#000; --muted:#444; --line:#bbb; --accent:#000; --good:#17663a; --good-bg:#dff3e6; --bad:#9c1c1c; --bad-bg:#fbe3e3;
+    --warn:#7a4b00; --warn-bg:#fdeecb; --info:#1f4f7a; --info-bg:#dfecf8; --series-1:#257de0; --series-2:#f47230; }
+  @page { margin:1.5cm; }
+  body { font-size:10.5pt; print-color-adjust:exact; -webkit-print-color-adjust:exact; }
+  header, .screen, main button, .views, main form { display:none; } main { max-width:none; padding:0; } a { color:inherit; text-decoration:none; }
+  .scroll { overflow:visible; } .summary, .plot svg { min-width:0 !important; } .areas { grid-template-columns:repeat(4, 1fr); }
+  h2 { break-after:avoid; } tr, .findings li, .plot, .areas div { break-inside:avoid; }
+}

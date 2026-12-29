@@ -1,0 +1,59 @@
+{% extends "domain_base.html" %}
+{% block view %}
+{% macro mark(s) %}<span class="tag {{ {"ok": "good", "none": "info", "unsigned": "info", "unknown": "info"}.get(s, "bad") }}">{{ {"ok": "OK", "none": "No TLSA record", "unsigned": "Not signed", "unknown": "Could not check", "invalid": "Cannot be used", "broken": "Wrong signature"}[s] }}</span>{% endmacro %}
+<p>This page is about mail that others send to you. Mail servers encrypt when they can, but an attacker in the network path can switch the encryption off unnoticed. MTA-STS and DANE prevent that. Both are optional and do not influence DMARC.</p>
+{% if not state or not state.checked_at %}<p><span class="tag info">Checking</span> The first check takes up to a minute.</p>
+{% elif not plan %}<p>{% if state.internal %}Not checked.{% else %}<span class="tag info">Not known yet</span> The mail servers of this domain could not be read, or were last read by an older version. AEGIS checks every hour.{% endif %}</p>
+{% elif not plan.hosts %}<p><span class="tag info">Nothing to do</span> This domain has no mail server, so it receives no mail.</p>
+{% else %}
+<dl class="areas"><div><dt>TLS reports</dt><dd>{% if plan.targets %}<span class="tag good">OK</span>{% else %}<span class="tag info">Not requested</span>{% endif %}</dd></div>
+<div><dt>MTA-STS</dt><dd>{% if plan.mode == "enforce" %}<span class="tag good">OK</span><br><small>Enforced</small>{% elif plan.mode == "testing" %}<span class="tag info">Test mode</span>{% elif plan.mode is none %}<span class="tag info">Not used</span>{% else %}<span class="tag warn">{{ "Switched off" if plan.mode == "none" else "Not working" }}</span>{% endif %}</dd></div>
+<div><dt>DANE</dt><dd>{% if plan.dane == "on" %}<span class="tag good">OK</span><br><small>For all mail servers</small>{% elif plan.dane == "partly" %}<span class="tag info">Some servers</span>{% else %}<span class="tag info">Not used</span>{% endif %}</dd></div></dl>
+
+<h2>Next step</h2>
+{% if tls.failures and plan.step in ("mta-sts", "wait", "done") %}<p><span class="tag warn">First</span> Look at the failures below. {% if plan.mode == "enforce" or plan.dane == "on" %}Mail may not arrive because of them.{% else %}As soon as encryption is enforced, such mail no longer arrives.{% endif %}</p>{% endif %}
+{% if plan.step == "reports" %}<p><strong>Ask for TLS reports.</strong> Publish this record. Google, Microsoft and others then tell you every day whether they could deliver to you encrypted. It changes no delivery.</p>
+<pre class="wrap" tabindex="0">{{ plan.reports_record }}</pre>
+{% elif plan.step == "mta-sts" %}<p><strong>Choose MTA-STS or DANE.</strong> One of them is enough. {% if plan.signed == "ok" %}Your domain uses DNSSEC, so both are possible.{% else %}DANE needs DNSSEC, which this domain does not use, so MTA-STS is the shorter way.{% endif %} Open the steps below.</p>
+{% elif plan.step == "off" %}<p>MTA-STS is announced, but the policy says mode: none. Start again with the test mode, see below.</p>
+{% elif plan.step == "wait" %}<p><span class="tag warn">Not yet</span> <strong>MTA-STS is in test mode.</strong> Enforce it when trusted reports have shown no failure for 14 days. So far they cover {{ plan.test.days }} {{ "day" if plan.test.days == 1 else "days" }}, with {{ "{:,}".format(plan.test.ok) }} good and {{ "{:,}".format(plan.test.failed) }} failed connections in the last 14 days.</p>
+{% elif plan.step == "enforce" %}<p><span class="tag good">Ready</span> <strong>You can enforce MTA-STS.</strong> Trusted reports cover {{ plan.test.days }} days, and {{ "{:,}".format(plan.test.ok) }} connections of the last 14 days all worked. Replace the policy file:</p>
+<pre tabindex="0">{{ plan.enforce }}</pre>
+<p>Then change the id in the record, so that senders notice it:</p><pre class="wrap" tabindex="0">{{ plan.sts_record }}</pre>
+<p>From now on, change this file before you change a mail server. Otherwise senders refuse to deliver to the new one.</p>
+{% elif plan.mode == "" %}<p>The MTA-STS policy does not work. The <a href="/domains/{{ d.name }}">overview</a> says why.</p>
+{% else %}<p><span class="tag good">Reached</span> Senders that support {{ "MTA-STS and DANE" if plan.mode == "enforce" and plan.dane == "on" else "MTA-STS" if plan.mode == "enforce" else "DANE" }} deliver only over a verified encrypted connection.</p>{% endif %}
+{% if not plan.read %}<p><span class="tag warn">Note</span> The TLS reports go to an address that AEGIS does not read, so it cannot show them.{% if plan.joined %} Add the mailbox of AEGIS:{% endif %}</p>{% if plan.joined %}<pre class="wrap" tabindex="0">{{ plan.joined }}</pre>{% endif %}{% endif %}
+
+<h2>What others report</h2>
+{% if tls.reports %}<p>In the last 30 days, <strong>{{ "{:,}".format(tls.ok) }}</strong> connections to your mail servers were encrypted as they should be, <strong>{{ "{:,}".format(tls.failed) }}</strong> failed.{% if tls.trusted < tls.reports %} {{ tls.reports - tls.trusted }} of {{ tls.reports }} reports are from senders nobody has marked as trusted, so they lead to no finding and do not count for the next step.{% if me.role == "admin" %}{% for b in boxes %} <a href="/mailboxes/{{ b }}#trust">Choose the reporters you trust</a>.{% endfor %}{% endif %}{% endif %}</p>
+{% if tls.failures %}<div class="scroll"><table><thead><tr><th>Failure</th><th>Mail server</th><th class="num">Connections</th><th>Reported by</th><th>Last</th></tr></thead><tbody>
+{% for f in tls.failures[:30] %}<tr><td><details><summary>{{ f.short }}</summary><p>{{ f.fix }}</p><p><small>{{ f.kind }}</small></p></details></td><td>{{ f.host or "not named" }}{% if f.name != d.name %}<br><small>for {{ f.name }}</small>{% endif %}</td><td class="num">{{ "{:,}".format(f.count) }}</td><td>{{ f.orgs[:3]|join(", ") }}{% if not f.trusted %}<br><small>not trusted</small>{% endif %}</td><td>{{ f.last|day }}</td></tr>{% endfor %}</tbody></table></div>{% endif %}
+<details><summary>All senders</summary><div class="scroll"><table><thead><tr><th>Sender</th><th class="num">Encrypted</th><th class="num">Failed</th></tr></thead><tbody>
+{% for s in tls.senders[:50] %}<tr><td>{{ s.org }}</td><td class="num">{{ "{:,}".format(s.ok) }}</td><td class="num">{{ "{:,}".format(s.failed) }}</td></tr>{% endfor %}</tbody></table></div></details>
+{% elif plan.targets %}<p>No TLS report arrived in the last 30 days. Senders report once a day, and only if they delivered mail to you.</p>
+{% else %}<p>Nothing yet. Reports arrive after you publish the record above.</p>{% endif %}
+
+<h2>The steps in detail</h2>
+<details{% if plan.step == "off" %} open{% endif %}><summary>MTA-STS</summary>
+<ol><li>Publish this file at <code>https://mta-sts.{{ d.name }}/.well-known/mta-sts.txt</code>. Any web server will do. It needs a certificate from a public authority for the name <code>mta-sts.{{ d.name }}</code> and must not redirect.
+<pre tabindex="0">{{ plan.testing }}</pre>
+The list holds the mail servers in your MX records today. The mode testing changes no delivery.</li>
+<li>When the file can be opened, publish this record:<pre class="wrap" tabindex="0">{{ plan.sts_record }}</pre></li>
+<li>Wait 14 days. AEGIS tells you here when the reports allow you to enforce it.</li></ol>
+<p class="muted">A later change of the file needs a new id in the record. Any other number will do.</p></details>
+<details><summary>DANE</summary>
+{% if plan.servers %}<ul>{% for s in plan.servers %}<li>{{ s.host }} {{ mark(s.state) }}</li>{% endfor %}</ul>{% endif %}
+<ol><li>{% if plan.signed == "ok" %}<span class="tag good">Done</span> The MX records of this domain are signed with DNSSEC.{% else %}Switch on DNSSEC for this domain at your DNS provider{% if plan.signed == "broken" %}. The present signatures are not valid, so repair them first{% elif plan.signed == "unknown" %}. AEGIS could not check whether it is on{% endif %}.{% endif %}</li>
+{% if plan.microsoft %}<li>Your mail servers belong to Exchange Online. Microsoft gives the domain a new, signed mail server name. In Exchange Online PowerShell:<pre tabindex="0">Enable-DnssecForVerifiedDomain -DomainName {{ d.name }}</pre></li>
+<li>If you use MTA-STS, set it back to the test mode and add the new name to the file first. If connectors or devices name the old mail server, change them too.</li>
+<li>Publish the MX record that the command shows, test it, and then remove the old one. After that:<pre tabindex="0">Enable-SmtpDaneInbound -DomainName {{ d.name }}</pre></li>
+<li>Read <a href="https://learn.microsoft.com/purview/how-smtp-dane-works" rel="noreferrer">Microsoft's description</a> before you begin. It lists the waiting times and the cases that are not supported.</li>
+{% elif plan.own %}<li>The zone with the names of your mail servers needs DNSSEC too: {{ plan.own|join(", ") }}.</li>
+<li>Publish the hash of the public key of each server. This command shows it, run on the server with its certificate:<pre tabindex="0">openssl x509 -in cert.pem -noout -pubkey | openssl pkey -pubin -outform DER | openssl dgst -sha256</pre>
+<pre class="wrap" tabindex="0">_25._tcp.{{ plan.own[0] }}. TLSA 3 1 1 HASH</pre></li>
+<li>Before you change the key of a server, publish the new record beside the old one and wait until the old answer has expired. Otherwise senders cannot deliver.</li>
+{% else %}<li>Your mail servers belong to a provider: {{ plan.hosts[:3]|join(", ") }}. Only the provider can publish the TLSA records. Ask whether it supports DANE for incoming mail.</li>{% endif %}</ol>
+<p class="muted">AEGIS checks the records and their signatures. It does not connect to the mail servers, so it cannot see whether the certificate fits. The TLS reports show that.</p></details>
+{% endif %}
+{% endblock %}

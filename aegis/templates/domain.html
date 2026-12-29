@@ -46,5 +46,12 @@
 {% if step.sp %}<p class="muted">Subdomains keep their own policy, sp={{ step.sp }}.</p>{% endif %}
 {% endif %}
 {% endif %}
+{% set np = state.facts.np %}{% if np and np.state in ("ready", "look") and state.facts.dmarc %}<h2 id="np">Protect invented subdomains</h2>
+<p><span class="tag info">Recommended</span> Forgers can use a name that does not exist, such as invoice.{{ d.name }}. At present the policy for such names is {{ np.now }}. With np=reject, receivers that follow the present standard refuse this mail, whatever your other policy is. Older receivers ignore np.</p>
+{% if np["names"] %}<p>In the reports of the last 90 days, failing mail came from {{ np["names"]|length }} {{ "name" if np["names"]|length == 1 else "names" }} without any DNS record. <strong>If one of them belongs to your own systems, repair it first.</strong> Otherwise this is what np=reject stops.</p>
+<ul>{% for n in np["names"][:10] %}<li>{{ n.name }}, {{ "{:,}".format(n.failed) }} failing mails</li>{% endfor %}</ul>{% if np["names"]|length > 10 %}<p class="muted">And {{ np["names"]|length - 10 }} more.</p>{% endif %}
+{% else %}<p>In the reports of the last 90 days, no failing mail came from such a name, so nothing of yours would be lost.</p>{% endif %}
+<details><summary>Show the record</summary>{{ compared("_dmarc." ~ d.name ~ ". TXT \"" ~ state.facts.dmarc.record ~ "\"", "_dmarc." ~ d.name ~ ". TXT \"" ~ np_record ~ "\"") }}
+{% if step and step.state == "ready" %}<p class="muted">This is apart from the next step above. To do both, add np=reject to that record.</p>{% endif %}</details>{% endif %}
 {% endif %}
 {% endblock %}

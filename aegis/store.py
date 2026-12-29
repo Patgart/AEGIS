@@ -57,9 +57,21 @@ CREATE TABLE IF NOT EXISTS records (
   dkim_aligned INTEGER NOT NULL, spf_aligned INTEGER NOT NULL,
   header_from TEXT, dkim TEXT, spf TEXT);
 CREATE INDEX IF NOT EXISTS records_report ON records(report);
+CREATE TABLE IF NOT EXISTS tls_reports (    -- about encrypted delivery to the domain, one row for each policy in a report
+  id INTEGER PRIMARY KEY, domain TEXT NOT NULL, policy_domain TEXT NOT NULL,
+  org TEXT NOT NULL, report_id TEXT NOT NULL, begin INTEGER NOT NULL, end INTEGER NOT NULL,
+  type TEXT NOT NULL, mode TEXT NOT NULL,   -- sts, tlsa or none; mode of the MTA-STS policy
+  ok INTEGER NOT NULL, failed INTEGER NOT NULL, failures TEXT NOT NULL,  -- list of [kind, server, count]
+  mailbox_id INTEGER REFERENCES mailboxes(id) ON DELETE SET NULL,
+  sent_by TEXT, auth TEXT, vouched INTEGER NOT NULL DEFAULT 0,  -- as for reports
+  UNIQUE (policy_domain, org, report_id, begin, type));
+CREATE INDEX IF NOT EXISTS tls_reports_domain ON tls_reports(domain, end);
+CREATE INDEX IF NOT EXISTS tls_reports_sender ON tls_reports(mailbox_id, org, sent_by, auth);
 CREATE TABLE IF NOT EXISTS domain_state (
   domain TEXT PRIMARY KEY, due INTEGER NOT NULL DEFAULT 0, checked_at INTEGER, result TEXT);
 CREATE TABLE IF NOT EXISTS extra_names (domain TEXT NOT NULL, name TEXT NOT NULL, PRIMARY KEY (domain, name));
+CREATE TABLE IF NOT EXISTS log_names (domain TEXT NOT NULL, name TEXT NOT NULL, PRIMARY KEY (domain, name));  -- from certificate logs
+CREATE TABLE IF NOT EXISTS log_looks (domain TEXT PRIMARY KEY, due INTEGER NOT NULL, at INTEGER, error TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS dns_records (
   domain TEXT NOT NULL, kind TEXT NOT NULL, name TEXT NOT NULL,
   value TEXT, since INTEGER, checked_at INTEGER, error TEXT,
@@ -163,6 +175,10 @@ class Store:
                     if (table, column) == ("reports", "sent_by"):  # fill the new columns from the mail that is still there
                         db.execute("DELETE FROM messages WHERE status IN ('report','duplicate') AND received>=?", (now() - READ_AGAIN,))
                         db.execute("UPDATE mailboxes SET full_scan_at=NULL, scan_request=scan_request+1")
+            if db.execute("INSERT OR IGNORE INTO settings VALUES ('reads_tls','1')").rowcount:
+                # Earlier versions opened TLS reports and ignored them, so read these mails again.
+                if db.execute("DELETE FROM messages WHERE status='ignored' AND auth IS NOT NULL").rowcount:
+                    db.execute("UPDATE mailboxes SET full_scan_at=NULL, scan_request=scan_request+1")
             db.execute("CREATE INDEX IF NOT EXISTS reports_sender ON reports(mailbox_id, org, sent_by, auth)")
             db.execute("DELETE FROM reports WHERE end>?", (now() + FUTURE,))  # older versions accepted any date
             db.execute("INSERT OR REPLACE INTO settings VALUES ('version',?)", (__version__,))

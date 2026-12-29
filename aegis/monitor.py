@@ -6,7 +6,7 @@ import threading
 import time
 from collections import defaultdict
 
-from . import backups, checks, claims, news, senders, spf, watch
+from . import backups, checks, claims, incoming, names, news, senders, spf, watch
 from .dnsclient import Dns, within
 from .store import TRUSTED, now
 from .web_fetch import FetchError, fetch
@@ -75,6 +75,12 @@ def gather(db, domain) -> checks.Reports:
         "SELECT x.header_from FROM records x JOIN reports r ON r.id=x.report WHERE r.domain=? AND r.end>=? "
         "AND (x.dkim_aligned=1 OR x.spf_aligned=1) AND x.header_from IS NOT NULL "
         f"GROUP BY x.header_from ORDER BY max({TRUSTED}) DESC, sum(x.count) DESC LIMIT ?", (domain, since, checks.MAX_NAMES))]
+    if db.execute("SELECT 1 FROM settings WHERE key='certificate_logs' AND value='on'").fetchone():
+        result.logged = [r[0] for r in db.execute("SELECT name FROM log_names WHERE domain=? ORDER BY rowid", (domain,))]
+    result.froms = [(r[0], r[1], r[2]) for r in db.execute(
+        "SELECT lower(rtrim(x.header_from, '.')) AS n, sum(x.count), sum(CASE WHEN x.dkim_aligned OR x.spf_aligned THEN 0 ELSE x.count END) AS failed "
+        "FROM records x JOIN reports r ON r.id=x.report WHERE (r.domain=? OR substr(r.domain, -?)=?) AND r.end>=? AND n!=? "
+        "GROUP BY n ORDER BY failed DESC LIMIT 100", (domain, len(domain) + 1, "." + domain, now() - 90 * 86400, domain)) if r[0]]
     result.latest = db.execute(f"SELECT max(end) FROM reports r WHERE domain=? AND end<=? AND {TRUSTED}", (domain, now() + 86400)).fetchone()[0] or 0
     result.sends = bool(db.execute("SELECT 1 FROM records x JOIN reports r ON r.id=x.report WHERE r.domain=? AND r.end>=? "
                                    "AND (x.dkim_aligned OR x.spf_aligned) AND x.count>0 LIMIT 1", (domain, since)).fetchone())
@@ -95,6 +101,7 @@ def gather(db, domain) -> checks.Reports:
             result.addresses += (address,)
     old = [b for b in boxes if (b["last_ok"] or 0) < now() - 86400]
     result.complete = bool(boxes) and not old and all(b["full_scan_at"] for b in boxes)
+    result.tls = incoming.recent(db, domain)
     if result.received and not boxes:
         result.stale = "No mailbox is connected, so the results about mail are not updated."
     elif result.received and old:
@@ -138,10 +145,10 @@ class Monitor:
         while not self._stop.is_set():
             self._wake.clear()
             with self.store.db() as db:
-                names = [r[0] for r in db.execute(
+                due = [r[0] for r in db.execute(
                     "SELECT d.name FROM domains d LEFT JOIN domain_state s ON s.domain=d.name "
                     "WHERE coalesce(s.due,0)<=? ORDER BY coalesce(s.due,0)", (now(),))]
-            for name in names:
+            for name in due:
                 if self._stop.is_set():
                     return
                 try:
@@ -159,6 +166,11 @@ class Monitor:
                 backups.daily(self.store)
             except Exception:
                 log.exception("The daily backup failed unexpectedly")
+            try:
+                if names.look(self.store, self.make_dns()):
+                    continue
+            except Exception:
+                log.exception("Asking the certificate logs failed unexpectedly")
             if claims.work(self.store, self.make_dns):
                 self.on_new_domain()
                 continue

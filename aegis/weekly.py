@@ -69,7 +69,7 @@ def compose(db, names, url) -> tuple[str, str] | None:
         # Changes of this week, and older ones whose 14 days of comparison ended this week.
         news[s["name"]] = [c for c in status.changes(db, s["name"], at - 3 * WEEK)
                            if c["at"] >= at - WEEK or c["at"] < at - 2 * WEEK and (c["outcome"] or {}).get("state") in OUTCOME]
-    act = [s for s in found if s["next"] == "act" or s["serious"] or s["ask"]]
+    act = [s for s in found if s["needs"]]
     calm = [s for s in found if s not in act]
     serious, ready = sum(len(s["serious"]) for s in found), sum((s["step"] or {}).get("state") == "ready" for s in found)
     facts = [f"{serious} serious {'problem' if serious == 1 else 'problems'}"] if serious else []

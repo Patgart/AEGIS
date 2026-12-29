@@ -27,12 +27,12 @@ from fastapi.templating import Jinja2Templates
 from itsdangerous import BadSignature, URLSafeTimedSerializer
 from starlette.middleware.sessions import SessionMiddleware
 
-from . import __version__, alerts, backups, chart, checks, claims, codes, compare, explain, flow, origin, senders, sync, trial, watch, weekly
+from . import __version__, alerts, backups, chart, checks, claims, codes, compare, explain, flow, incoming, names, origin, senders, status, sync, trial, watch, weekly
 from .connectors import connect
 from .connectors.base import StepError
 from .connectors.graph import new_certificate
 from .dnsclient import clean_domain
-from .monitor import Monitor, valid_extra
+from .monitor import Monitor, gather, valid_extra
 from .status import ORDER, state
 from .store import CHOSEN, TRUSTED, Store, now
 
@@ -199,7 +199,7 @@ def ps(text: str) -> str:
     return "'" + re.sub("(['‘’‚‛])", r"\1\1", text) + "'"
 
 
-VIEWS = {"overview": "Overview", "senders": "Senders", "dns": "DNS", "reports": "Reports", "manage": "Manage"}
+VIEWS = {"overview": "Overview", "senders": "Senders", "dns": "DNS", "incoming": "Incoming mail", "reports": "Reports", "manage": "Manage"}
 
 
 def create_app(data_dir=None, secrets_dir=None) -> FastAPI:
@@ -246,7 +246,8 @@ def create_app(data_dir=None, secrets_dir=None) -> FastAPI:
             origin = request.headers.get("origin")
             if not origin or urlsplit(origin).netloc != request.headers.get("host"):
                 return PlainTextResponse("This request did not come from AEGIS itself.", 403)
-            if int(request.headers.get("content-length") or 10**9) > 200_000:
+            limit = 5_000_000 if request.url.path.endswith("/zone") else 200_000
+            if int(request.headers.get("content-length") or 10**9) > limit:
                 return PlainTextResponse("Too large.", 413)
         response = await call_next(request)
         response.headers.update({
@@ -599,6 +600,29 @@ def create_app(data_dir=None, secrets_dir=None) -> FastAPI:
                     refresh=not error and (any(m["progress"] for m in mailboxes) or any(
                         d["name"] not in states or not states[d["name"]]["checked_at"] for d in domains)))
 
+    @app.get("/summary")
+    def summary(request: Request, me=Depends(user)):
+        with store.db() as db:
+            return summary_page(request, db, claims.allowed(db, me))
+
+    @app.get("/domains/{name}/summary")
+    def domain_summary(request: Request, name: str, me=Depends(user)):
+        domain(name, me)
+        with store.db() as db:
+            return summary_page(request, db, {name}, name)
+
+    def summary_page(request, db, wanted, one=""):
+        """For people who decide but do not run the mail system. Made to be printed."""
+        found, since = status.collect(db, wanted), now() - 30 * 86400
+        seen = [s["name"] for s in found]
+        problems = sorted((f for s in found for f in (s["findings"] if one else s["serious"])),
+                          key=lambda f: (checks.SEVERITIES.index(f["severity"]), f["domain"], f["title"]))
+        changes = sorted((c for s in found for c in status.changes(db, s["name"], since)), key=lambda c: -c["at"])
+        return page(request, "summary.html", one=one, found=found, problems=problems, changes=changes, uses=senders.USES,
+                    mails=sum(s["mails"] for s in found), passed=sum(s["passed"] for s in found), safe=sum(s["protection"][0] == "good" for s in found),
+                    serious=sum(len(s["serious"]) for s in found), act=[s for s in found if s["needs"]],
+                    chart=chart.daily(db, one or seen, now(), 30), at=now(), since=since)
+
     # --- mailboxes -----------------------------------------------------------------------
 
     def mailbox(mailbox_id):
@@ -754,7 +778,14 @@ def create_app(data_dir=None, secrets_dir=None) -> FastAPI:
                 f"sum({CHOSEN} AND NOT {senders.TRUSTED}) AS refused "
                 "FROM reports r WHERE r.mailbox_id=? AND r.end>=? GROUP BY r.org, r.sent_by ORDER BY mails DESC, r.org LIMIT 500",
                 (mailbox_id, now() - 30 * 86400)).fetchall()
-        reporters = [{**dict(r), "value": json.dumps([r["org"], r["sent_by"] or ""])} for r in found]
+            tls = db.execute(f"SELECT r.org, r.sent_by, count(*) AS n, sum(coalesce(r.auth='pass', 0)) AS proven, {CHOSEN} AS trusted, 0 AS mails, 0 AS counted, "
+                             f"sum({CHOSEN} AND NOT {incoming.TLS_TRUSTED}) AS refused FROM tls_reports r WHERE r.mailbox_id=? AND r.end>=? "
+                             "GROUP BY r.org, r.sent_by ORDER BY n DESC, r.org LIMIT 200", (mailbox_id, now() - 30 * 86400)).fetchall()
+        known = {(r["org"], r["sent_by"]): {**dict(r), "tls": 0} for r in found}
+        for r in tls:  # one line for each reporter, because the choice covers both kinds of reports
+            entry = known.setdefault((r["org"], r["sent_by"]), {**dict(r), "n": 0, "proven": 0, "refused": 0, "tls": 0})
+            entry |= {"tls": r["n"], **{k: entry[k] + r[k] for k in ("n", "proven", "refused")}}
+        reporters = [{**r, "value": json.dumps([r["org"], r["sent_by"] or ""])} for r in known.values()]
         mails = sum(r["mails"] for r in reporters)
         covered = sum(r["counted"] for r in reporters) / mails if mails else 0
         return page(request, "mailbox.html", status, m=row, reporters=reporters, covered=covered, c=config, script=script(row["kind"], config),
@@ -807,8 +838,9 @@ def create_app(data_dir=None, secrets_dir=None) -> FastAPI:
         chosen = [pairs[value] for value in reporter or [] if value in pairs]
         with store.db() as db:
             db.executemany("DELETE FROM reporters WHERE mailbox_id=? AND org=? AND sent_by=?", [(mailbox_id, *pair) for pair in pairs.values()])
-            db.executemany("INSERT OR IGNORE INTO reporters SELECT ?,?,? WHERE EXISTS (SELECT 1 FROM reports WHERE mailbox_id=? AND org=?)",
-                           [(mailbox_id, *pair, mailbox_id, pair[0]) for pair in chosen])
+            db.executemany("INSERT OR IGNORE INTO reporters SELECT ?,?,? WHERE EXISTS (SELECT 1 FROM reports WHERE mailbox_id=? AND org=?) "
+                           "OR EXISTS (SELECT 1 FROM tls_reports WHERE mailbox_id=? AND org=?)",
+                           [(mailbox_id, *pair, mailbox_id, pair[0], mailbox_id, pair[0]) for pair in chosen])
         tell(request, "Your choice of reporters is saved.", "trust")
         return go(f"/mailboxes/{mailbox_id}#trust")
 
@@ -827,6 +859,7 @@ def create_app(data_dir=None, secrets_dir=None) -> FastAPI:
         with store.db() as db:
             # Its reports stay, and forged ones must not become trusted by losing their mailbox.
             db.execute(f"UPDATE reports AS r SET vouched={senders.TRUSTED} WHERE mailbox_id=?", (mailbox_id,))
+            db.execute(f"UPDATE tls_reports AS r SET vouched={incoming.TLS_TRUSTED} WHERE mailbox_id=?", (mailbox_id,))
             db.execute("DELETE FROM mailboxes WHERE id=?", (mailbox_id,))
         tell(request, f"The connection {row['name']} was removed. Its reports stay.")
         return go("/")
@@ -952,7 +985,7 @@ def create_app(data_dir=None, secrets_dir=None) -> FastAPI:
         return state(row) if row else None
 
     def domain_page(request, row, view, current, status=200, **values):
-        waiting = not values.get("error") and view in ("overview", "dns") and (not current or not current["checked_at"])
+        waiting = not values.get("error") and view in ("overview", "dns", "incoming") and (not current or not current["checked_at"])
         return page(request, "domain.html" if view == "overview" else f"domain_{view}.html", status, d=row, state=current, view=view,
                     views=VIEWS, refresh=waiting, **values)
 
@@ -968,12 +1001,14 @@ def create_app(data_dir=None, secrets_dir=None) -> FastAPI:
             step = senders.advice(db, name, current, found, row["use"]) if current and current["checked_at"] else None
             again = senders.returned(db, name).get(name, (0, 0))
             servers = db.execute("SELECT value FROM dns_records WHERE domain=? AND kind='MX'", (name,)).fetchone()
+        dmarc = current["facts"].get("dmarc") if current else None
         no_spf = any(f["key"] == "spf-missing" for f in findings)
         # The use changes nothing for a subdomain that follows the policy of another domain.
         ask_use = bool(current and current["checked_at"] and not current["internal"] and (no_spf or not step or step["state"] != "inherited"))
         unused = ask_use and no_spf and not row["use"] and senders.looks_unused(current, found)
         receives = bool(servers) and any(v.split()[-1] != "." for v in json.loads(servers["value"] or "[]"))
-        return domain_page(request, row, "overview", current, findings=findings, ask_use=ask_use, unused=unused, receives=receives, step=step, ask=sum(g["ask"] for g in found),
+        return domain_page(request, row, "overview", current, findings=findings, ask_use=ask_use, unused=unused, receives=receives, step=step,
+                           np_record=senders.record_with_np(dmarc["record"]) if dmarc else "", ask=sum(g["ask"] for g in found),
                            mails=sum(g["mails"] for g in found) - again[0], passed=sum(g["passed"] for g in found) - again[1],
                            again=again[0], uses=senders.USES, untrusted=sum(g["untrusted"] for g in found))
 
@@ -1048,10 +1083,22 @@ def create_app(data_dir=None, secrets_dir=None) -> FastAPI:
             records = db.execute("SELECT * FROM dns_records WHERE domain=? AND kind!='CNAME'", (name,)).fetchall()
             changes = db.execute("SELECT * FROM dns_changes WHERE domain=? ORDER BY at DESC, id DESC LIMIT 50", (name,)).fetchall()
             extra = [r[0] for r in db.execute("SELECT name FROM extra_names WHERE domain=? ORDER BY name", (name,))]
+            logs = db.execute("SELECT * FROM log_looks WHERE domain=?", (name,)).fetchone() if names.on(store) else None
         kinds = ("DMARC", "SPF", "DKIM", "MX", "NS", "DS", "CAA", "MTA-STS", "TLS-RPT")
         records = sorted(records, key=lambda r: (kinds.index(r["kind"]), r["name"]))
         return domain_page(request, row, "dns", current, records=records, changes=changes, extra=extra if typed is None else typed.split(), error=error, status=status,
-                           points=explain.points(current, findings, records))
+                           points=explain.points(current, findings, records), logs=logs)
+
+    @app.get("/domains/{name}/incoming")
+    def show_incoming(request: Request, name: str, me=Depends(user)):
+        row, current = domain(name, me), domain_state(name)
+        with store.db() as db:
+            basis = gather(db, name)
+            plan = incoming.plan(db, name, current["facts"], basis.address, basis.addresses) if current and current["checked_at"] else None
+            tls = incoming.summary(db, name)
+            boxes = [r[0] for r in db.execute(f"SELECT DISTINCT mailbox_id FROM tls_reports r WHERE domain=? AND mailbox_id IS NOT NULL AND NOT {incoming.TLS_TRUSTED}",
+                                              (name,))]
+        return domain_page(request, row, "incoming", current, plan=plan, tls=tls, boxes=boxes)
 
     @app.get("/domains/{name}/reports")
     def show_reports(request: Request, name: str, reporter: str = "", ip: str = "", failing: str = "", me=Depends(user)):
@@ -1086,7 +1133,7 @@ def create_app(data_dir=None, secrets_dir=None) -> FastAPI:
         domain(name, me)
         monitor.request(name)
         tell(request, "The DNS check has started. Reload this page in about a minute to see the result.")
-        return go(f"/domains/{name}/dns" if view == "dns" else f"/domains/{name}")
+        return go(f"/domains/{name}/{view}" if view in ("dns", "incoming") else f"/domains/{name}")
 
     trying = threading.BoundedSemaphore(2)
 
@@ -1144,25 +1191,43 @@ def create_app(data_dir=None, secrets_dir=None) -> FastAPI:
         return go(f"/domains/{name}/senders")
 
     @app.post("/domains/{name}/names")
-    def save_names(request: Request, name: str, names: Annotated[str, Form()] = "", me=Depends(user)):
+    def save_names(request: Request, name: str, typed: Annotated[str, Form(alias="names")] = "", me=Depends(user)):
         domain(name, me)
         wanted, error = set(), ""
-        for n in names.split():
+        for n in typed.split():
             try:
                 wanted.add(clean_domain(n))
             except ValueError:
                 error = error or f"{n[:100]} is not a valid name."
-        if len(wanted) > checks.MAX_NAMES // 2:
-            error = f"Enter at most {checks.MAX_NAMES // 2} names."
+        if len(wanted) > names.MAX_EXTRA:
+            error = f"Enter at most {names.MAX_EXTRA} names."
         if not error and (outside := sorted(n for n in wanted if not valid_extra(n, name))):
             error = f"{outside[0]} is not below {name}."
         if error:
-            return dns_page(request, name, me, 400, error, names)
+            return dns_page(request, name, me, 400, error, typed)
         with store.db() as db:
             db.execute("DELETE FROM extra_names WHERE domain=?", (name,))
             db.executemany("INSERT INTO extra_names VALUES (?,?)", [(name, n) for n in wanted])
         monitor.request(name)
         tell(request, "The names are saved. AEGIS checks them now.", "names")
+        return go(f"/domains/{name}/dns#domain-names")
+
+    @app.post("/domains/{name}/zone")
+    def add_zone(request: Request, name: str, zone: Annotated[str, Form()] = "", me=Depends(user)):
+        """Take the names out of a zone export. The export itself is not stored."""
+        domain(name, me)
+        try:
+            found = names.from_zone(zone, name)
+        except ValueError as e:
+            return dns_page(request, name, me, 400, str(e))
+        with store.db() as db:
+            known = {r[0] for r in db.execute("SELECT name FROM extra_names WHERE domain=?", (name,))}
+            new = [n for n in found if n not in known]
+            kept = new[:max(0, names.MAX_EXTRA - len(known))]
+            db.executemany("INSERT OR IGNORE INTO extra_names VALUES (?,?)", [(name, n) for n in kept])
+        monitor.request(name)
+        tell(request, f"{len(kept)} new names were added, {len(found) - len(new)} were known. AEGIS checks them now." + (
+            f" {len(new) - len(kept)} names are left out, because {names.MAX_EXTRA} is the limit. Aliases came first." if len(new) > len(kept) else ""), "names")
         return go(f"/domains/{name}/dns#domain-names")
 
     @app.post("/domains/{name}/delete")
@@ -1250,7 +1315,7 @@ def create_app(data_dir=None, secrets_dir=None) -> FastAPI:
         smtp = alerts.settings(store) or {"port": "587", "security": "starttls"}
         values = {"servers": " ".join(json.loads(store.setting("dns_servers", "[]"))), "smtp": smtp,
                   "alerts_on": bool(alerts.settings(store)), "alert_error": json.loads(store.setting("alert_error") or "null"),
-                  "look": store.setting("version_check") != "off", "version_seen": json.loads(store.setting("version_seen", "{}")),
+                  "logs_on": names.on(store), "look": store.setting("version_check") != "off", "version_seen": json.loads(store.setting("version_seen", "{}")),
                   "weekly": weekly.settings(store), "days": weekly.DAYS, "folder": backups.folder(), "copy": backups.state(store), **values}
         values["smtp"] = {k: v for k, v in values["smtp"].items() if k != "password"}
         return page(request, "settings.html", status, **values)
@@ -1309,6 +1374,13 @@ def create_app(data_dir=None, secrets_dir=None) -> FastAPI:
             db.execute("DELETE FROM alerts_sent")
         tell(request, "Email alerts are off.", "alerts")
         return go("/settings#alerts")
+
+    @app.post("/settings/certificate-logs", dependencies=admin_only)
+    def save_logs(request: Request, on: Annotated[str, Form()] = ""):
+        store.set_setting("certificate_logs", "on" if on == "yes" else "off")
+        monitor.wake()
+        tell(request, "The setting is saved.", "logs")
+        return go("/settings#logs")
 
     @app.post("/settings/weekly", dependencies=admin_only)
     def save_weekly(request: Request, day: Annotated[int, Form()], on: Annotated[str, Form()] = ""):

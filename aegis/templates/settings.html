@@ -11,6 +11,12 @@
 <small>Empty means the DNS server of the container. Enter public servers if your own DNS server shows an internal version of your domains. Finding your mail server is not affected. The servers you enter see the names of your domains.</small></label>
 <button>Save and check again</button>
 </form>
+<h2 id="logs">Names from certificate logs</h2>
+{{ result("logs") }}
+<form method="post" action="/settings/certificate-logs#logs">
+<label class="check"><input type="checkbox" name="on" value="yes" {% if logs_on %}checked{% endif %}> Look for more names of your domains once a week <small>Public authorities log every certificate they issue. AEGIS asks the public service crt.sh for the names below each domain and then checks where they lead. The service learns which domains you watch.</small></label>
+<button>Save</button>
+</form>
 <h2 id="versions">New versions</h2>
 {{ result("versions") }}
 <p>This is AEGIS {{ version }}. {% if version_seen.answered %}The newest version is {{ version_seen.version }}, seen {{ version_seen.answered|ago }}.{% endif %}{% if version_seen.error %} The last look failed: {{ version_seen.error }}.{% endif %}</p>

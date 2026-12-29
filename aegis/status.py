@@ -2,7 +2,7 @@
 
 import json
 
-from . import senders
+from . import incoming, senders
 from .store import now
 
 DAY = 86400
@@ -11,6 +11,11 @@ ORDER = "CASE severity WHEN 'critical' THEN 0 WHEN 'high' THEN 1 ELSE 2 END, sin
 # What the policy means for forged mail: (tag, words)
 PROTECTION = {"reject": ("good", "Forged mail is refused"), "quarantine": ("good", "Forged mail goes to spam"),
               "none": ("warn", "Forged mail is only reported, not stopped"), "": ("bad", "Forged mail is not stopped and not reported")}
+# Findings that make this untrue, the worst first
+HOLES = (("spf-all", "bad", "Forged mail can pass, because SPF allows too many servers"), ("spf-wide", "bad", "Forged mail can pass, because SPF allows too many servers"),
+         ("dmarc-multiple", "bad", "The DMARC record does not work"), ("dmarc-invalid", "bad", "The DMARC record does not work"),
+         ("dmarc-testing", "warn", "The policy is only in test mode"), ("dmarc-pct", "warn", "The policy covers only a part of forged mail"),
+         ("dmarc-subdomains", "warn", "Forged mail is stopped, but not from subdomains"))
 
 
 def state(row) -> dict:
@@ -46,7 +51,13 @@ def collect(db, names=None) -> list[dict]:
         s["serious"] = [f for f in s["findings"] if f["severity"] != "medium"]
         unknown = s["areas"].get("forgery", {}).get("state") == "unknown" and not policy
         s["protection"] = ("info", "Not known yet") if not checked or s["internal"] or unknown else PROTECTION.get(policy, PROTECTION[""])
+        if s["checked"] and not s["internal"] and (hole := next((h for h in HOLES if any(f["key"] == h[0] for f in s["findings"])), None)):
+            s["protection"] = hole[1:]
+        s["incoming"] = incoming.short(facts)
+        roles = [g["decision"] or ("open" if g["ask"] else "own" if g["passed"] else "") for g in found if not g["gateway"]]
+        s["roles"] = {key: roles.count(key) for key in ("own", "forwarder", "foreign", "open")}
         s["next"], s["next_text"] = next_step(s)
+        s["needs"] = bool(s["next"] == "act" or s["serious"] or s["ask"])
         result.append(s)
     return result
 

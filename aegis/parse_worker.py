@@ -12,11 +12,14 @@ import re
 import resource
 import struct
 import sys
+from datetime import UTC, datetime
 from email.utils import parseaddr
 
 MEMORY = 1024 * 1024 * 1024
 MAX_REPORTS = 20
 MAX_RECORDS = 50_000
+MAX_POLICIES = 50
+MAX_FAILURES = 100
 
 
 def limit():
@@ -41,7 +44,7 @@ def candidates(message):
         name = (part.get_filename() or "").lower()
         if data[:2] == b"\x1f\x8b" or data[:4] == b"PK\x03\x04":
             yield data
-        elif name.endswith(".xml") or part.get_content_type() in ("text/xml", "application/xml"):
+        elif name.endswith((".xml", ".json")) or part.get_content_type() in ("text/xml", "application/xml", "application/tlsrpt+json"):
             yield data
 
 
@@ -60,20 +63,62 @@ def parse(raw):
 
     config = ParserConfig(offline=True, always_use_local_files=True, normalize_timespan_threshold_hours=1e6)
     message = email.message_from_bytes(raw, policy=email.policy.compat32)
-    reports, errors = [], []
+    reports, tls, errors = [], [], []
     for data in candidates(message):
-        if len(reports) + len(errors) >= MAX_REPORTS:
+        if len(reports) + len(tls) + len(errors) >= MAX_REPORTS:
             break
         try:
-            text = extract_report(data)
+            text = data.decode("utf-8-sig") if data.lstrip(b"\xef\xbb\xbf \r\n\t")[:1] == b"{" else extract_report(data)
+            if text.lstrip("\ufeff \r\n\t")[:1] == "{":
+                tls += tls_reports(text.lstrip("\ufeff"))
+                continue
             if "<feedback" not in text:
-                continue  # for example a TLS report or an ordinary attachment
+                continue  # an ordinary attachment
             reports.append(slim(parse_aggregate_report_xml(text, config=config)))
-        except (ParserError, ValueError, KeyError, TypeError, AttributeError) as e:
+        except (ParserError, ValueError, KeyError, TypeError, AttributeError, RecursionError) as e:
             text = str(e)
             errors.append("The report has no data rows" if text == "Missing field: 'record'" else text[:300])
     auth, address = auth_note(message), sent_by(message)
-    return {"reports": [{**r, "sent_by": address, "auth": auth} for r in reports], "errors": errors, "auth": auth}
+    return {"reports": [{**r, "sent_by": address, "auth": auth} for r in reports], "tls": [{**r, "sent_by": address, "auth": auth} for r in tls],
+            "errors": errors, "auth": auth}
+
+
+def tls_reports(text):
+    """A TLS report (RFC 8460), one entry for each policy in it. Other JSON files give nothing."""
+    data = json.loads(text)
+    if not isinstance(data, dict) or not isinstance(data.get("policies"), list) or "date-range" not in data:
+        return []
+    if len(data["policies"]) > MAX_POLICIES:
+        raise ValueError("The TLS report has too many policies")
+    begin, end = (int(datetime.fromisoformat(str(data["date-range"][k])).replace(tzinfo=UTC).timestamp()) for k in ("start-datetime", "end-datetime"))
+    if begin < 0 or end < begin:
+        raise ValueError("The TLS report has an impossible date")
+    found = []
+    for entry in data["policies"]:
+        rule, total = entry["policy"], entry.get("summary") or {}
+        lines = rule.get("policy-string") or []
+        mode = re.search(r"mode\s*:\s*(enforce|testing|none)\b", "\n".join(map(str, lines)) if isinstance(lines, list) else str(lines), re.I)
+        failures = {}
+        for f in (entry.get("failure-details") or [])[:MAX_RECORDS]:
+            kind = str(f.get("result-type") or "").lower()
+            key = (kind if re.fullmatch(r"[a-z0-9-]{1,60}", kind) else "other", str(f.get("receiving-mx-hostname") or "").strip().rstrip(".").lower()[:253])
+            failures[key] = failures.get(key, 0) + amount(f.get("failed-session-count", 1))
+        kind = str(rule.get("policy-type") or "")
+        found.append({
+            "org": str(data.get("organization-name") or "unknown")[:200], "report_id": str(data["report-id"])[:500], "begin": begin, "end": end,
+            "policy_domain": str(rule["policy-domain"]).strip().rstrip(".").lower(), "type": kind if kind in ("sts", "tlsa") else "none",
+            "mode": mode[1].lower() if mode else "", "ok": amount(total.get("total-successful-session-count", 0)),
+            "failed": amount(total.get("total-failure-session-count", 0)),
+            "failures": sorted(([*k, n] for k, n in failures.items()), key=lambda f: -f[2])[:MAX_FAILURES],
+        })
+    return found
+
+
+def amount(value):
+    count = int(value or 0)
+    if not 0 <= count < 2**53:
+        raise ValueError("The report has an impossible message count")
+    return count
 
 
 def recipient(value):
@@ -133,7 +178,7 @@ def main():
         except MemoryError:
             raise
         except Exception as e:  # hostile input must not end the import of other mail
-            answer = {"reports": [], "errors": [f"{type(e).__name__}: {e}"[:300]], "auth": "none"}
+            answer = {"reports": [], "tls": [], "errors": [f"{type(e).__name__}: {e}"[:300]], "auth": "none"}
         body = json.dumps(answer).encode()
         answers.write(struct.pack(">I", len(body)) + body)
         answers.flush()

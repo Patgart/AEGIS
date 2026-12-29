@@ -56,6 +56,10 @@ WHY = {
     "mta-sts-record": "Senders read the policy only if this record is correct. Otherwise they deliver as if you had no MTA-STS.",
     "tls-rpt-invalid": "Senders ignore a record they cannot use. You then never learn that servers failed to deliver to you over an encrypted "
                        "connection.",
+    "dane-invalid": "Senders that use DANE read this record to verify the mail server. If they cannot use it, the protection is off. If its signature is "
+                    "wrong, they hold the mail back and return it in the end.",
+    "tls-failing": "Without a working encryption, others can read or change this mail on its way. If your MTA-STS policy is enforced or you use DANE, "
+                   "these senders do not deliver at all, and the mail is returned to them after some days.",
     "spf-misses-sender": "Mail from these servers passed because SPF allowed them. Now receivers see them as not permitted. "
                          "With a strict DMARC policy, mail without a DKIM signature goes to spam or is refused.",
     "sender-drop": "Mail that receivers used to accept as yours no longer proves that it is yours. With a strict policy it goes to spam or is "
@@ -162,6 +166,11 @@ POINTS = (
      "network path can switch the encryption off. It is optional and does not influence DMARC."),
     ("mail", "TLS reports", ("tls-rpt-invalid",), ("TLS-RPT",),
      "With a TLS-RPT record, other servers report to you when an encrypted delivery failed. It is optional and useful together with MTA-STS."),
+    ("mail", "DANE", ("dane-invalid",), (),
+     "DANE does the same as MTA-STS with signed DNS records. It needs DNSSEC for your domain and for the names of the mail servers. AEGIS checks the "
+     "records and their signatures. It does not connect to the mail servers, so it cannot see whether the certificate fits. It is optional."),
+    ("mail", "Encrypted delivery", ("tls-failing",), (),
+     "If you publish a TLS-RPT record, large providers report every day whether they could deliver to you over an encrypted connection."),
     ("mail", "Mail keeps passing", ("sender-drop", "sender-new"), (),
      "AEGIS compares the latest three days of reports with the weeks before, for each sender on its own. It also tells you when a sender "
      "that nobody has seen before fails."),
@@ -169,7 +178,7 @@ POINTS = (
      "AEGIS notices when reports came regularly and then stop, for example because the mailbox is full or the rua address was changed."),
     ("names", "Names lead to living targets", ("dead",), (),
      "An alias (CNAME) or SPF entry can lead to a service you no longer use. If somebody else can get that name, they control yours. "
-     "AEGIS cannot list all your names. It checks those in your reports and mail records, about sixty common ones and the ones you add. It notices "
+     "AEGIS cannot list all your names. It checks those in your reports and mail records, about sixty common ones and the ones you add, for example from a zone export. It notices "
      "targets that no longer exist in DNS, but not a closed account behind a target that still answers."),
     ("dns", "Name servers", ("no-domain", "ns-single", "dead:ns", "change-ns"), ("NS",),
      "Name servers answer all questions about your domain. There should be at least two, and each must exist."),
@@ -188,6 +197,7 @@ def points(state, findings, records) -> list[dict]:
     if not state or not state["checked_at"]:
         return []
     facts, result = state["facts"], []
+    servers = facts.get("incoming", {}).get("dane", [])
     values = {}
     for r in records:
         values.setdefault(r["kind"], []).extend(json.loads(r["value"] or "[]"))
@@ -214,6 +224,12 @@ def points(state, findings, records) -> list[dict]:
             tag, short = "info", "Not used, optional"
         elif title == "MTA-STS" and facts.get("mta-sts") != "enforce":
             tag, short = "info", "Test mode, not enforced" if facts.get("mta-sts") == "testing" else "Not fully checked"
+        elif title == "DANE" and any(s["state"] != "ok" for s in servers):
+            tag, short = "info", "Only for some servers" if any(s["state"] == "ok" for s in servers) else "Not used, optional"
+        elif title == "DANE" and not servers:
+            tag, short = "info", "Not used, optional"
+        elif title == "Encrypted delivery" and not facts.get("tls"):
+            tag, short = "info", "No trusted TLS report yet"
         elif title == "DNSSEC" and facts.get("dnssec", {}).get("state") != "ok":
             tag, short = "info", "Not used, optional"
         elif title == "Subdomains" and facts.get("dmarc", {}).get("policy") not in ("quarantine", "reject"):
@@ -255,6 +271,11 @@ def _detail(title, facts, values) -> str:
     if title == "Report addresses" and facts.get("dmarc", {}).get("permissions"):
         said = {"ok": "has the entry that allows them", "missing": "lacks the entry that allows them", "unknown": "could not be asked"}
         return "Reports go to other domains: " + ", ".join(f"{p['host']} {said[p['state']]}" for p in facts["dmarc"]["permissions"]) + "."
+    if title == "Subdomains" and facts.get("np"):
+        now = facts["np"]["now"]
+        return {"wildcard": "Every subdomain seems to exist, because a wildcard record or your DNS provider answers for all names. The rule np for invented "
+                            "subdomains therefore has no effect here.",
+                "done": "Forged mail from subdomains that do not exist is refused."}.get(facts["np"]["state"], f"For subdomains that do not exist, the policy is {now}.")
     if title == "Mail servers":
         return f"{len(values.get('MX', []))} found." if values.get("MX") else "None are named."
     if title == "SPF record" and facts.get("spf"):
