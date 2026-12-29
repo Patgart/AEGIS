@@ -350,7 +350,8 @@ def advice(db, domain, state, senders, use="") -> dict | None:
         return {"state": "choose", "policy": policy}
     target = policy if testing else "reject" if use == "none" else NEXT[policy]
     value = record_with(dmarc["record"], target)
-    change = {"policy": policy, "target": target, "value": value, "record": f'_dmarc.{domain}. TXT "{value}"', "sp": found.get("sp", "")}
+    change = {"policy": policy, "target": target, "value": value, "record": f'_dmarc.{domain}. TXT "{value}"', "sp": found.get("sp", ""),
+              "permissions": dmarc.get("permissions", [])}
     if use == "none":
         sending = [g["sender"] for g in senders if g["passed"]]
         return {**change, "state": "wait" if sending else "ready", "unused": True, "seen": bool(senders), "untrusted": [], "ask": 0, "mails": 0,

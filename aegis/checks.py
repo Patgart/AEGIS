@@ -131,7 +131,6 @@ def _dmarc(r, dns, domain, reports):
     answer, found = dmarc_records(dns, domain)
     r.records.append(("DMARC", f"_dmarc.{domain}", found if answer.known else answer))
     address = reports.address or f"dmarc@{domain}"
-    proposal = f'_dmarc.{domain}. TXT "v=DMARC1; p=none; rua=mailto:{address}"'
     if not answer.known:
         return r.doubt("forgery", f"The DMARC record could not be read ({answer.error}).")
     if len(found) > 1:
@@ -148,7 +147,8 @@ def _dmarc(r, dns, domain, reports):
         if lookalike:
             text = f"There is a record, but it does not begin with v=DMARC1: {lookalike[0][:200]}"
         return r.add("dmarc-missing", "forgery", "high", "There is no valid DMARC record", text,
-                     "Publish this record. It changes no delivery and only requests reports.", proposal)
+                     "Publish this record. It changes no delivery and only requests reports." + (extra := _second(dns, domain, address))[0],
+                     f'_dmarc.{domain}. TXT "v=DMARC1; p=none; rua=mailto:{address}"{extra[1]}')
     t = tags(record)
     inherited = source != domain
     policy = (t.get("sp") or t.get("p") if inherited else t.get("p", "")) or ""
@@ -192,32 +192,56 @@ def _inherited(dns, domain):
     return *found, True
 
 
-def _report_addresses(r, dns, domain, rua, reports):
-    targets = re.findall(r"mailto:([^,!\s]+)", rua, re.I)
-    ours = reports.address
-    host = ours.rpartition("@")[2]
-    permission = f'\n{domain}._report._dmarc.{host}. TXT "v=DMARC1"' if ours and registrable(host) != registrable(domain) else ""
-    if targets and ours and reports.complete and not reports.latest and not {t.lower() for t in targets} & {a.lower() for a in reports.addresses}:
-        longer = re.sub(r"(rua\s*=\s*[^;]*[^;\s])", lambda m: f"{m[1]},mailto:{ours}", r.facts["dmarc"]["record"], count=1, flags=re.I)
-        r.add("rua-elsewhere", "forgery", "medium", "AEGIS receives no reports for this domain",
-              f"The DMARC record sends them to {', '.join(targets[:3])}, but AEGIS reads {ours}.",
-              "Add the mailbox that AEGIS reads, or connect the mailbox that receives the reports."
-              + (" The second record gives the permission to send reports to another domain." if permission else ""),
-              f'_dmarc.{domain}. TXT "{longer}"{permission}')
-    if not targets:
-        return r.add("rua-missing", "forgery", "medium", "Nobody receives DMARC reports",
-                     "The DMARC record names no address for reports (rua).",
-                     "Add the address of a mailbox that AEGIS reads.",
-                     f"rua=mailto:{reports.address or 'dmarc@' + domain}{permission}")
+def _targets(rua) -> list[str]:
+    return re.findall(r"mailto:([^,!\s]+)", rua, re.I)
+
+
+def permissions(dns, domain, targets) -> list[dict]:
+    """The entries that other domains need before receivers send them the reports of this domain (RFC 9990). state: ok, missing or unknown."""
+    result = []
     for host in sorted({t.rpartition("@")[2].lower().rstrip(".") for t in targets}):
         if not is_name(host) or registrable(host) == registrable(domain):
             continue
         name = f"{domain}._report._dmarc.{host}"
         answer = dns.get(name, "TXT")
-        if answer.known and not any(re.match(r"v\s*=\s*DMARC1", v) for v in answer.values):
-            r.add(f"rua-permission:{host}", "forgery", "medium", f"{host} has not agreed to receive the reports",
+        agreed = any(re.match(r"v\s*=\s*DMARC1", v) for v in answer.values)
+        result.append({"host": host, "record": f'{name}. TXT "v=DMARC1"', "error": answer.error or "no answer",
+                       "state": "unknown" if not answer.known else "ok" if agreed else "missing"})
+    return result
+
+
+def _second(dns, domain, address) -> tuple[str, str]:
+    """(sentence, line) for the entry that belongs to a recommended report address."""
+    for p in permissions(dns, domain, [address]):
+        if p["state"] == "ok":
+            return f" The entry that {p['host']} needs for these reports is already published.", ""
+        return (f" The reports go to another domain, so the second record is needed too. It belongs into the DNS of {p['host']}. Without it, "
+                "receivers send no reports there."), "\n" + p["record"]
+    return "", ""
+
+
+def _report_addresses(r, dns, domain, rua, reports):
+    targets, ours = _targets(rua), reports.address
+    second, permission = _second(dns, domain, ours) if ours else ("", "")
+    if targets and ours and reports.complete and not reports.latest and not {t.lower() for t in targets} & {a.lower() for a in reports.addresses}:
+        longer = re.sub(r"(rua\s*=\s*[^;]*[^;\s])", lambda m: f"{m[1]},mailto:{ours}", r.facts["dmarc"]["record"], count=1, flags=re.I)
+        r.add("rua-elsewhere", "forgery", "medium", "AEGIS receives no reports for this domain",
+              f"The DMARC record sends them to {', '.join(targets[:3])}, but AEGIS reads {ours}.",
+              "Add the mailbox that AEGIS reads, or connect the mailbox that receives the reports." + second,
+              f'_dmarc.{domain}. TXT "{longer}"{permission}')
+    if not targets:
+        return r.add("rua-missing", "forgery", "medium", "Nobody receives DMARC reports",
+                     "The DMARC record names no address for reports (rua).",
+                     "Add the address of a mailbox that AEGIS reads." + second,
+                     f"rua=mailto:{reports.address or 'dmarc@' + domain}{permission}")
+    r.facts["dmarc"]["permissions"] = permissions(dns, domain, targets)
+    for p in r.facts["dmarc"]["permissions"]:
+        if p["state"] == "missing":
+            r.add(f"rua-permission:{p['host']}", "forgery", "medium", f"{p['host']} has not agreed to receive the reports",
                   "Receivers send no reports to another domain without its permission.",
-                  f"The owner of {host} must publish this record.", f'{name}. TXT "v=DMARC1"')
+                  f"Publish this record in the DNS of {p['host']}. If the domain is not yours, its owner must do it.", p["record"])
+        elif p["state"] == "unknown":
+            r.doubt("forgery", f"The entry that allows reports to {p['host']} could not be read ({p['error']}).")
 
 
 # --- does our own mail pass? -------------------------------------------------------------------

@@ -174,6 +174,9 @@ def _detail(title, facts, values) -> str:
     """What AEGIS saw for this domain."""
     if title == "DMARC policy" and facts.get("dmarc"):
         return f"Your policy is {facts['dmarc']['policy'] or 'missing'}, published at {facts['dmarc']['from']}."
+    if title == "Report addresses" and facts.get("dmarc", {}).get("permissions"):
+        said = {"ok": "has the entry that allows them", "missing": "lacks the entry that allows them", "unknown": "could not be asked"}
+        return "Reports go to other domains: " + ", ".join(f"{p['host']} {said[p['state']]}" for p in facts["dmarc"]["permissions"]) + "."
     if title == "Mail servers":
         return f"{len(values.get('MX', []))} found." if values.get("MX") else "None are named."
     if title == "SPF record" and facts.get("spf"):

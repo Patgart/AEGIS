@@ -2,7 +2,7 @@
 
 AEGIS is a self-hosted DMARC and DNS security monitor.
 
-**Version 0.14.0 is a test version.** It reads DMARC reports from existing mailboxes without changing them, checks the DNS of your domains every hour and shows what to fix. It compares the reports for 14 days after each change and can send alerts by email, also when a working sender starts to fail or a new sender fails. It shows the way of your mail over the sending networks to the receivers, explains each finding, lets you sort the senders and tells you when a stricter DMARC policy is safe. Other people can add their own domains after they prove control of them.
+**Version 0.14.1 is a test version.** It reads DMARC reports from existing mailboxes without changing them, checks the DNS of your domains every hour and shows what to fix. It compares the reports for 14 days after each change and can send alerts by email, also when a working sender starts to fail or a new sender fails. It shows the way of your mail over the sending networks to the receivers, explains each finding, lets you sort the senders and tells you when a stricter DMARC policy is safe. Other people can add their own domains after they prove control of them.
 
 ## Start
 
@@ -61,6 +61,8 @@ Add a domain on the overview. AEGIS then checks it every hour and answers four q
 AEGIS never changes DNS. If something could not be checked, the column says so and is not shown as good. A change in DNS is listed after AEGIS has seen it twice.
 
 **If your DNS server has an internal version of your domains,** AEGIS says so. Enter public DNS servers under **Settings**.
+
+**If the reports go to an address in another domain,** that domain must allow it with an entry of its own, for example `example.com._report._dmarc.reports.example.net. TXT "v=DMARC1"`. Otherwise receivers send no reports there. AEGIS shows this entry next to each DMARC record it recommends and checks whether it is published.
 
 After a change of DMARC, SPF or DKIM, AEGIS compares the reports before and after it for 14 days. It reports senders whose mail passes less often or is newly blocked.
 

@@ -50,6 +50,33 @@ def test_dmarc(server, record, expected):
     assert found(run(server)) == expected
 
 
+def test_report_address_in_another_domain(server):
+    entry = f"{D}._report._dmarc.reports.net"
+    server.records.pop((f"_dmarc.{D}", "TXT"))
+    ours = Reports(address="dmarc@reports.net", addresses=("dmarc@reports.net",))
+
+    def finding(record=None):
+        if record:
+            server.records[f"_dmarc.{D}", "TXT"] = [f'"{record}"']
+        r = run(server, ours)
+        return r, r.findings[0] if r.findings else None
+    for record in (None, "v=DMARC1; p=reject"):
+        f = finding(record)[1]
+        assert f["record"].endswith(f'\n{entry}. TXT "v=DMARC1"') and "DNS of reports.net" in f["fix"]
+    r, f = finding("v=DMARC1; p=reject; rua=mailto:dmarc@reports.net")
+    assert f["key"] == "rua-permission:reports.net" and r.facts["dmarc"]["permissions"][0]["state"] == "missing"
+    server.records[entry, "FAIL"] = [""]
+    r, f = finding()
+    assert f is None and "reports.net" in r.unknown["forgery"][0]
+    del server.records[entry, "FAIL"]
+    server.records[entry, "TXT"] = ['"v=DMARC1"']
+    r, f = finding()
+    assert f is None and not r.unknown.get("forgery") and r.facts["dmarc"]["permissions"][0]["state"] == "ok"
+    server.records.pop((f"_dmarc.{D}", "TXT"))
+    f = finding()[1]
+    assert entry not in f["record"] and "already published" in f["fix"]
+
+
 def test_dmarc_is_inherited(server):
     server.records[f"shop.{D}", "A"] = ["8.8.4.4"]
     r = run(server, domain=f"shop.{D}")
