@@ -13,7 +13,13 @@ UNKNOWN = "Unknown network"
 
 
 def _shorten(text, longest=24) -> str:
-    return text if len(text) <= longest else text[:longest - 1].rstrip() + "…"
+    """Capitals are wider, and some networks write their whole name in them."""
+    width = 0
+    for i, letter in enumerate(text):
+        width += 1.35 if letter.isupper() else 1
+        if width > longest:
+            return text[:i - 1].rstrip() + "…"
+    return text
 
 
 def _add(target, row):

@@ -584,3 +584,32 @@ def test_a_domain_looks_unused_only_without_any_sign_of_mail(store, site):
     assert unused(), "forged mail says nothing about the owner"
     report(store, "8.8.1.7", 1)
     assert not unused()
+
+
+def test_page_explains_why_the_two_numbers_of_senders_differ(tmp_path, monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from aegis import monitor, web
+    server = DnsServer({**healthy(), ("_dmarc." + D, "TXT"): [f'"v=DMARC1; p=none; rua=mailto:dmarc@{D}"']})
+    monkeypatch.setattr(monitor, "Dns", lambda _: server.client())
+    app = web.create_app(tmp_path / "d", tmp_path / "s")
+    with TestClient(app, headers={"Origin": "http://testserver"}) as c:
+        c.post("/setup", data={"code": app.state.setup_code, "name": "admin", "password": "long enough pw"})
+        store = app.state.store
+        c.post("/domains", data={"name": D})
+        report(store, "8.8.5.5", 50, ok=False)
+        report(store, "5.5.5.5", 50, ok=False)
+        while senders.look_up(store, server.client):
+            pass
+        for _ in range(100):
+            if "What to fix" in (text := c.get(f"/domains/{D}").text):
+                break
+            time.sleep(0.1)
+        assert "2 senders need your decision" in text and "In all reports" not in text
+        with store.db() as db:
+            db.execute("UPDATE reports SET vouched=0 WHERE id IN (SELECT report FROM records WHERE ip='5.5.5.5')")
+        text = c.get(f"/domains/{D}").text
+        assert "Decide about 1 sender<" in text and "In all reports, 2 senders need your decision. 1 of them counts only" in text
+        r = c.post(f"/domains/{D}/senders", data={"sender": "8.8.5.0/24", "decision": "foreign"})
+        assert f"8.8.5.0/24 is now marked: {senders.DECISIONS['foreign']}" in r.text
+    server.close()

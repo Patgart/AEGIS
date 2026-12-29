@@ -258,3 +258,11 @@ def test_use_can_be_set_without_dmarc_and_spf(site):
     site.admin.post("/domains/one.com/use", data={"use": "none"})
     text = wait("v=spf1 -all")
     assert "p=reject" in text and "Suggestion" not in text and 'id="use"' in text
+
+
+def test_only_administrators_see_why_alerts_fail(site):
+    anna = site.person("anna")
+    site.store.set_setting("alert_error", '{"text": "mail.internal.example refused", "detail": ""}')
+    assert "mail.internal.example" in site.admin.get("/").text
+    text = anna.get("/").text
+    assert "Alerts cannot be sent" in text and "mail.internal.example" not in text and "/settings" not in text

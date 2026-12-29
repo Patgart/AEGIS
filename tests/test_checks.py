@@ -29,7 +29,7 @@ def found(result):
 def test_healthy_domain_has_no_findings(server):
     r = run(server, Reports([Sender("9.9.9.7", 500, NOW, True, (D,))], [Selector(f"s1._domainkey.{D}", 500, NOW)], latest=NOW))
     assert found(r) == {} and r.unknown == {} and not r.internal
-    assert r.labels == {"forgery": "Rejected", "names": "4 known names", "dns": "Not signed"}
+    assert r.labels == {"forgery": "Forged mail rejected", "names": "4 known names", "dns": "No DNSSEC"}
 
 
 @pytest.mark.parametrize("record,expected", [

@@ -196,7 +196,7 @@ def _dmarc(r, dns, domain, reports):
         r.add("dmarc-subdomains", "forgery", "medium", "Subdomains are not protected",
               f"The domain has p={policy}, but sp=none leaves every subdomain open to forgery.",
               "Remove sp=none once the subdomains that send mail pass DMARC.")
-    r.labels["forgery"] = {"reject": "Rejected", "quarantine": "Quarantined"}.get(policy, "")
+    r.labels["forgery"] = {"reject": "Forged mail rejected", "quarantine": "Forged mail to spam"}.get(policy, "")
     _report_addresses(r, dns, source, t.get("rua", ""), reports)
 
 
@@ -563,7 +563,7 @@ def _zone(r, dns, domain, ns, rdap, now):
                   "Check why your DNS server or provider no longer renews the signatures.")
         elif state["state"] == "unknown":
             r.doubt("dns", "DNSSEC: " + state["text"])
-        r.labels["dns"] = {"ok": "Signed", "unsigned": "Not signed"}.get(state["state"], "")
+        r.labels["dns"] = {"ok": "DNSSEC on", "unsigned": "No DNSSEC"}.get(state["state"], "")
     else:
         r.labels["dns"] = "In the zone above"
     name = domain
