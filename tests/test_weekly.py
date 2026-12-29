@@ -58,6 +58,24 @@ def test_text(store):
         assert word not in text.lower(), "the mail is about the domains only"
 
 
+def test_a_newer_version_is_named_for_administrators(store, smtp, monkeypatch):
+    clock = [MONDAY - DAY]
+    monkeypatch.setattr(weekly, "now", lambda: clock[0])
+    with store.db() as db:
+        domain(db)
+        db.execute("INSERT INTO users (name, password_hash, role, email, weekly) VALUES ('eve','x','user','eve@example.com',1)")
+        db.execute("INSERT INTO claims (user_id, domain, code, created_at, proven_at) VALUES (1, 'example.com', 'c', 1, 2)")
+    alerts.save(store, config(smtp))
+    store.set_setting("version_seen", '{"version": "99.0.0"}')
+    weekly.run(store, alerts.settings(store), alerts.send)
+    for look, named in (("on", {"admin@example.com"}), ("off", set())):
+        store.set_setting("version_check", look)
+        smtp.mails.clear()
+        clock[0] += 7 * DAY
+        weekly.run(store, alerts.settings(store), alerts.send)
+        assert len(smtp.mails) == 2 and {read(m)[0]["To"] for m in smtp.mails if "99.0.0" in read(m)[1]} == named
+
+
 def test_people_get_their_domains_once_a_week(store, smtp, monkeypatch):
     clock = [MONDAY - 3 * DAY]
     monkeypatch.setattr(weekly, "now", lambda: clock[0])

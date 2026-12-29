@@ -27,7 +27,7 @@ from fastapi.templating import Jinja2Templates
 from itsdangerous import BadSignature, URLSafeTimedSerializer
 from starlette.middleware.sessions import SessionMiddleware
 
-from . import __version__, alerts, backups, chart, checks, claims, codes, compare, explain, flow, incoming, names, origin, senders, status, sync, trial, watch, weekly
+from . import __version__, alerts, backups, chart, checks, claims, codes, compare, explain, flow, incoming, names, news, origin, senders, status, sync, trial, watch, weekly
 from .connectors import connect
 from .connectors.base import StepError
 from .connectors.graph import new_certificate
@@ -1396,7 +1396,7 @@ def create_app(data_dir=None, secrets_dir=None) -> FastAPI:
         if not config:
             return settings_page(request, 400, failed="weekly", error="Enter the mail server under Email alerts first.")
         with store.db() as db:
-            message = weekly.compose(db, None, config.get("url", ""))
+            message = weekly.compose(db, None, config.get("url", ""), news.newer(store))
         if message is None:
             return settings_page(request, 400, failed="weekly", error="Add a domain first.")
         try:

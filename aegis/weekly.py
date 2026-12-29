@@ -1,9 +1,9 @@
-"""A mail once a week about the state of the domains. It says nothing about AEGIS itself."""
+"""A mail once a week about the state of the domains. About AEGIS itself it says only that a newer version exists."""
 
 import json
 from datetime import UTC, datetime, timedelta
 
-from . import claims, status
+from . import __version__, claims, news, status
 from .store import now
 
 DAY = 86400
@@ -59,7 +59,7 @@ def _about(s, changed) -> list[str]:
     return [*lines, ""]
 
 
-def compose(db, names, url) -> tuple[str, str] | None:
+def compose(db, names, url, newer="") -> tuple[str, str] | None:
     """(subject, text), or nothing for somebody without domains."""
     found, at = status.collect(db, names), now()
     if not found:
@@ -79,6 +79,8 @@ def compose(db, names, url) -> tuple[str, str] | None:
     for title, group in (("NEEDS YOU", act), ("NOTHING TO DO NOW", calm)):
         if group:
             lines += [title, "", *(line for s in group for line in _about(s, news[s["name"]]))]
+    if newer and names is None:  # only administrators can update
+        lines += [f"A newer version of AEGIS is available: {newer}. This one is {__version__}. The README describes the update.", ""]
     lines.append(f"Details: {url}" if url else "Open AEGIS for details.")
     return subject, "\n".join(lines) + "\n"
 
@@ -86,14 +88,14 @@ def compose(db, names, url) -> tuple[str, str] | None:
 def run(store, config, send) -> None:
     """Send what is due. Raises the error of the last address that failed; the others still get their mail."""
     due, sent, problem = last_date(settings(store)["day"], now()), json.loads(store.setting("weekly_sent", "{}")), None
-    people = recipients(store, config)
+    people, newer = recipients(store, config), news.newer(store)
     # Somebody new gets the first mail on the next regular day.
     known = {address: sent.get(address, now()) for address in people}
     for address, names in people.items():
         if known[address] >= due:
             continue
         with store.db() as db:
-            message = compose(db, names, config.get("url", ""))
+            message = compose(db, names, config.get("url", ""), newer)
         try:
             if message:
                 send(config, address, *message)

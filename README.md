@@ -122,7 +122,7 @@ Enter your mail server under **Settings**. AEGIS sends a test message and saves 
 
 ### Weekly status mail
 
-Once a week, AEGIS sends one mail about your domains to the same address: the pass rate, open problems, DNS changes and the next step for the DMARC policy. Domains that need you come first. It says nothing about AEGIS itself. Choose the day or turn it off under **Settings**. Other people turn on a mail about their own domains under **Account**.
+Once a week, AEGIS sends one mail about your domains to the same address: the pass rate, open problems, DNS changes and the next step for the DMARC policy. Domains that need you come first. For administrators, it also says when a newer version of AEGIS is available. Choose the day or turn it off under **Settings**. Other people turn on a mail about their own domains under **Account**.
 
 ## Users
 

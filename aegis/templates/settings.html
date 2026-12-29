@@ -44,7 +44,7 @@
 {% if alerts_on %}<form id="alerts-off" method="post" action="/settings/alerts/off"></form>{% endif %}
 <h2 id="weekly">Weekly status mail</h2>
 {{ result("weekly") }}
-<p>One mail a week about your domains: the pass rate, open problems, DNS changes and the next step for the DMARC policy. It goes to the address for alerts{% if smtp.recipient %}, {{ smtp.recipient }}{% endif %}. Other people turn on their own under Account.{% if not alerts_on %} AEGIS cannot send yet, because no mail server is set above.{% endif %}</p>
+<p>One mail a week about your domains: the pass rate, open problems, DNS changes and the next step for the DMARC policy. It also says when a newer version of AEGIS is available. It goes to the address for alerts{% if smtp.recipient %}, {{ smtp.recipient }}{% endif %}. Other people turn on their own under Account.{% if not alerts_on %} AEGIS cannot send yet, because no mail server is set above.{% endif %}</p>
 <form method="post" action="/settings/weekly#weekly">
 <label class="check"><input type="checkbox" name="on" value="yes" {% if weekly.on %}checked{% endif %}> Send it to the address for alerts</label>
 <label>Day <select name="day">{% for d in days %}<option value="{{ loop.index0 }}"{% if loop.index0 == weekly.day %} selected{% endif %}>{{ d }}</option>{% endfor %}</select><small>Sent at 06:00 UTC.</small></label>
