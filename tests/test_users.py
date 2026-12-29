@@ -2,6 +2,7 @@ import re
 import time
 
 import pytest
+from conftest import trusted_report
 from dnsserver import DnsServer, healthy
 from fastapi.testclient import TestClient
 
@@ -47,7 +48,7 @@ def site(tmp_path, monkeypatch):
 def report(store, domain, ip):
     now = web.now()
     with store.db() as db:
-        sync.save_report(db, None, sync.owner(db, domain), {
+        trusted_report(db, sync.owner(db, domain), {
             "policy_domain": domain, "org": "r", "report_id": ip, "begin": now - 9, "end": now, "policy": {"p": "none"},
             "records": [{"ip": ip, "count": 4, "disposition": None, "dkim_aligned": True, "spf_aligned": False,
                          "header_from": domain, "dkim": [], "spf": []}]})

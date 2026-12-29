@@ -66,3 +66,4 @@ h2 .tag { font-size:1rem; }
 .bar { display:block; width:100%; min-width:6rem; height:.4rem; margin:.25rem 0; } .bar .pass { fill:var(--series-1); } .bar .fail { fill:var(--series-2); }
 .filters { align-items:end; } .filters label { flex:0 1 13rem; } .filters .check { flex:0 0 auto; }
 .lookups ul { list-style:none; padding:0; margin-top:.3rem; margin-bottom:.3rem; } .lookups li { margin:.2rem 0; overflow-wrap:anywhere; } .lookups .d1 { margin-left:1.4rem; } .lookups .d2 { margin-left:2.8rem; } .lookups .d3 { margin-left:4.2rem; } .lookups .d4 { margin-left:5.6rem; }
+.parts { list-style:none; padding:0; } .senders .parts li { background:var(--bg); padding:.5rem .8rem; }

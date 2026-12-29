@@ -196,6 +196,9 @@ def save_report(db, mailbox_id, domain, r) -> bool:
          r.get("sent_by"), r.get("auth")))
     report = cursor.lastrowid
     if not cursor.rowcount:
+        # When a removed mailbox is connected again, its reports follow the choice of reporters made there.
+        db.execute("UPDATE reports SET mailbox_id=? WHERE policy_domain=? AND org=? AND report_id=? AND begin=? AND mailbox_id IS NULL",
+                   (mailbox_id, r["policy_domain"], r["org"], r["report_id"], r["begin"]))
         # A report from before 0.12.0 lacks some fields. The same mailbox delivers them when it is read again.
         old = db.execute("SELECT id FROM reports WHERE policy_domain=? AND org=? AND report_id=? AND begin=? AND detail<2 AND mailbox_id=?",
                          (r["policy_domain"], r["org"], r["report_id"], r["begin"], mailbox_id)).fetchone()

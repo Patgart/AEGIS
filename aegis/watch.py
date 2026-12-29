@@ -5,6 +5,8 @@ import json
 import time
 from collections import defaultdict
 
+from .store import TRUSTED
+
 DAY = 86400
 WATCH = 14 * DAY
 SEARCH = 30 * DAY  # a drop is still reported this long after the change
@@ -13,6 +15,13 @@ RECENT = 7 * DAY  # after a week, only the latest week counts, so that a repair 
 MIN_MAILS = 20
 DROP = 0.05
 KINDS = ("DMARC", "SPF", "DKIM")
+# Changes that somebody would make who takes over a domain or wants to forge its mail: kind -> (key, area, title, what it can mean)
+CRUCIAL = {
+    "NS": ("change-ns", "dns", "The name servers changed", "They answer every question about the domain."),
+    "MX": ("change-mx", "mail", "The mail servers changed", "They receive all mail to the domain."),
+    "DS": ("change-ds", "dns", "The DNSSEC entry (DS) changed", "It decides which signatures of the domain count as genuine."),
+    "DMARC": ("change-dmarc", "forgery", "The DMARC policy became weaker", "Receivers now do less against forged mail."),
+}
 
 
 def network(ip: str) -> str:
@@ -28,7 +37,7 @@ def _totals(db, domain, condition, values):
     totals = defaultdict(lambda: [0, 0, 0])  # mails, passed, failed and blocked
     for row in db.execute(
             "SELECT x.ip, x.disposition, (x.dkim_aligned OR x.spf_aligned) AS passed, sum(x.count) AS mails "
-            f"FROM records x JOIN reports r ON r.id=x.report WHERE r.domain=? AND {condition} GROUP BY 1, 2, 3",
+            f"FROM records x JOIN reports r ON r.id=x.report WHERE r.domain=? AND {condition} AND {TRUSTED} GROUP BY 1, 2, 3",
             (domain, *values)):
         total = totals[network(row["ip"])]
         total[0] += row["mails"]
@@ -98,3 +107,60 @@ def run(db, domain, result, now) -> None:
         result.add(f"watch:{change['id']}", "mail", "high", f"Mail got worse after the {change['kind']} change", text,
                    "Check whether these senders are yours. If so, publish the previous record again"
                    + (", shown here," if previous else "") + " or correct the new one.", previous)
+
+
+def _strength(values, own_record=True) -> tuple[int, int, int]:
+    """How strictly a DMARC record treats the domain, its subdomains, and names that do not exist. An inherited one counts as for a subdomain."""
+    if len(values) != 1:
+        return 0, 0, 0  # receivers ignore several records
+    found = {k.strip().lower(): v.strip().lower() for k, _, v in (part.partition("=") for part in values[0].split(";"))}
+    own = found.get("p", "")
+    sub = found.get("sp") or own
+    if not own_record:
+        own = found["np"] = sub
+    # Test mode, and a share below 100 % at older receivers, take a part of the effect away.
+    tested = found.get("t") == "y" or found.get("pct", "100") != "100"
+    ranks = ({"quarantine": 2, "reject": 4}.get(policy, 0) for policy in (own, sub, found.get("np") or sub))
+    return tuple(rank - tested if rank else 0 for rank in ranks)
+
+
+def _short(kind, values) -> str:
+    if kind == "DMARC":
+        parts = [p.strip() for v in values for p in v.split(";") if p.partition("=")[0].strip().lower() in ("p", "sp", "np", "t", "pct")]
+        return ", ".join(parts)[:200] or "no policy"
+    return ", ".join(values[:6])[:400] + (" and more" if len(values) > 6 else "") or "none"
+
+
+def crucial(db, domain, result) -> None:
+    """Add a finding for each important change until somebody confirms it or the old value is back."""
+    open_changes = {}
+    for change in db.execute("SELECT * FROM dns_changes WHERE domain=? AND confirmed_by IS NULL AND kind IN (?,?,?,?) ORDER BY id",
+                             (domain, *CRUCIAL)):
+        open_changes.setdefault((change["kind"], change["name"]), []).append(change)
+    for (kind, name), changes in open_changes.items():
+        # Several steps count as one change, so that a detour cannot hide where it began.
+        old, new, last = json.loads(changes[0]["old"]), json.loads(changes[-1]["new"]), changes[-1]
+        if kind == "DMARC":
+            inherited = result.facts.get("dmarc", {})
+            if not new and inherited.get("from") not in (None, domain):
+                new = [inherited["record"]]  # the domain above steps in
+            now_is = _strength(new, name == f"_dmarc.{domain}" and changes[-1]["new"] != "[]")
+            before = [(_strength(json.loads(c["old"]), name == f"_dmarc.{domain}"), json.loads(c["old"])) for c in changes]
+            stronger = [b for b in before if any(a > z for a, z in zip(b[0], now_is, strict=True))]
+            if not stronger:
+                continue
+            old = max(stronger, key=lambda b: b[0])[1]
+            # An edit that leaves the policy alone, such as another report address, is no news.
+            last = [c for c in changes if _strength(json.loads(c["old"])) != _strength(json.loads(c["new"]))][-1]
+        elif old == new:
+            continue
+        key, area, title, meaning = CRUCIAL[kind]
+        day = time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime(last["at"]))
+        of = f" of {name}" if name not in (domain, f"_dmarc.{domain}") else ""
+        rdtype, quote = ("TXT", '"') if kind == "DMARC" else (kind, "")
+        previous = "\n".join(f"{name}. {rdtype} {quote}{v}{'.' if kind in ('NS', 'MX') and not v.endswith('.') else ''}{quote}" for v in old)
+        result.add(f"{key}:{last['id']}", area, "high", title,
+                   f"AEGIS saw this{of} on {day}. Before: {_short(kind, old)}. Now: {_short(kind, new)}. {meaning}",
+                   "If you or your provider made this change, confirm it on the page of the domain. If nobody knows about it, sign in at your "
+                   "registrar and DNS provider at once, " + ("restore the previous record" if previous else "remove the new record") +
+                   ", change the passwords and look for other changes.", previous)

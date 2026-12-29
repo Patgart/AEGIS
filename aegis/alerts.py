@@ -11,7 +11,7 @@ from email.utils import formatdate, make_msgid
 
 from . import claims, explain, net
 from .connectors.base import StepError
-from .store import now
+from .store import TRUSTED, now
 
 log = logging.getLogger("aegis.alerts")
 
@@ -68,6 +68,9 @@ def system_items(store) -> list[dict]:
     items = []
     with store.db() as db:
         rows = db.execute("SELECT * FROM mailboxes WHERE enabled=1").fetchall()
+        # Mailboxes with reports, none of which may raise an alarm.
+        silent = {r[0] for r in db.execute(f"SELECT r.mailbox_id FROM reports r WHERE r.end>=? AND r.mailbox_id IS NOT NULL GROUP BY 1 "
+                                           f"HAVING NOT max({TRUSTED})", (now() - 30 * 86400,))}
     for m in rows:
         since = m["last_ok"] or m["tested_at"] or 0
         if m["last_error"] and since < now() - LOST_AFTER:
@@ -75,6 +78,11 @@ def system_items(store) -> list[dict]:
             items.append({"domain": "", "key": f"mailbox-lost:{m['id']}", "level": 20, "severity": "critical", "mailbox": m["id"],
                           "title": f"The mailbox {m['name']} is not being read",
                           "text": f"{e['text']} Results about your mail are out of date."})
+        elif not m["trusted"] and m["id"] in silent:
+            items.append({"domain": "", "key": f"mailbox-trust:{m['id']}", "level": 10, "severity": "high", "mailbox": m["id"],
+                          "title": f"No reporter is trusted in the mailbox {m['name']}",
+                          "text": "Anybody can send a forged report, so AEGIS raises no alarm about failing mail from this mailbox. Open it and "
+                                  "choose the reporters you trust."})
         if m["kind"] == "graph":
             days = (store.decrypt(m["secret"])["expires"] - now()) // 86400
             level = next((lv for limit, lv in ((7, 20), (30, 11), (60, 10)) if days <= limit), 0)
@@ -171,8 +179,10 @@ class Alerter:
         mine = [i for i in items if allowed is None or i["domain"] in allowed]
         new = [i for i in mine if i["level"] > sent.get((i["domain"], i["key"]), {"level": 0})["level"]]
         gone = [r for k, r in sent.items() if k not in present]
+        # A further change of the same record is news about the open problem, not its end.
+        again = {(d, k.partition(":")[0]) for d, k in present if k.startswith("change-")}
         # Somebody who lost access to a domain hears nothing more about it.
-        resolved = [r for r in gone if allowed is None or r["domain"] in allowed]
+        resolved = [r for r in gone if (allowed is None or r["domain"] in allowed) and (r["domain"], r["key"].partition(":")[0]) not in again]
         if new or resolved:
             send(config, address, *compose(new, resolved, config.get("url", "")))
         with self.store.db() as db:

@@ -4,10 +4,10 @@ import time
 from pathlib import Path
 
 import pytest
-from conftest import connect_mailbox
+from conftest import connect_mailbox, trusted_report
 from dnsserver import DnsServer, healthy
 
-from aegis import chart, checks, explain, senders, sync
+from aegis import chart, checks, explain, senders, sync, trial, watch
 from aegis.monitor import Monitor
 from aegis.web import state
 
@@ -20,7 +20,7 @@ def report(store, ip, mails, ok=True, dkim=(), spf=(), policy="none", days=range
     with store.db() as db:
         for day in days:
             end = now - day * DAY
-            sync.save_report(db, None, D, {
+            trusted_report(db, D, {
                 "policy_domain": D, "org": "r", "report_id": f"{ip}{day}", "begin": end - 86399, "end": end, "policy": {"p": policy},
                 "records": [{"ip": ip, "count": mails, "disposition": "none", "dkim_aligned": ok, "spf_aligned": False, "header_from": D,
                              "dkim": [{"domain": d, "selector": s, "result": r} for d, s, r in dkim],
@@ -214,6 +214,7 @@ def test_every_finding_is_explained():
     assert len(keys) > 20 and all(explain.why(k) for k in keys), [k for k in keys if not explain.why(k)]
     known = {p for _, _, prefixes, _, _ in explain.POINTS for p in prefixes}
     assert keys - {k.partition(":")[0] for k in known} == {"watch"}
+    assert all(explain.why(key) and key in known for key, *_ in watch.CRUCIAL.values())
 
 
 def test_points_never_show_doubt_as_good(store, site):
@@ -296,6 +297,7 @@ def test_a_working_sender_that_starts_to_fail(store, site):
         db.execute("INSERT INTO reports (id, domain, policy_domain, org, report_id, begin, end, policy) VALUES (9999,?,?,'x','x',?,?,'{}')",
                    (D, D, int(time.time()) - 2 * DAY, int(time.time()) - DAY))
         db.execute("INSERT INTO records (report, ip, count, dkim_aligned, spf_aligned) VALUES (9999,'8.8.1.7',30,0,0)")
+        db.execute("UPDATE reports SET vouched=1")
     step = site.look()[1]
     with store.db() as db:
         f = db.execute("SELECT * FROM findings WHERE key='sender-drop'").fetchone()
@@ -336,7 +338,7 @@ def test_repair_names_the_cause(store, site):
 def test_sender_without_signature(store, site):
     now = int(time.time()) - DAY
     with store.db() as db:
-        sync.save_report(db, None, D, {
+        trusted_report(db, D, {
             "policy_domain": D, "org": "r", "report_id": "x", "begin": now - 86399, "end": now, "policy": {"p": "none"},
             "records": [{"ip": "9.9.9.9", "count": 500, "disposition": "none", "dkim_aligned": False, "spf_aligned": True, "header_from": D,
                          "dkim": [], "spf": [{"domain": D, "scope": "mfrom", "result": "pass"}]}]})
@@ -348,7 +350,7 @@ def test_sender_without_signature(store, site):
 def through_spf(store, ip, mails, org="Enterprise Outlook", **more):
     end = int(time.time()) - DAY
     with store.db() as db:
-        sync.save_report(db, None, D, {
+        trusted_report(db, D, {
             "policy_domain": D, "org": org, "report_id": ip + org, "begin": end - 86399, "end": end, "policy": {"p": "none"},
             "records": [{"ip": ip, "count": mails, "disposition": "none", "dkim_aligned": False, "spf_aligned": True, "header_from": D,
                          "dkim": [], "spf": [{"domain": D, "scope": "mfrom", "result": "pass"}], **more}]})
@@ -423,3 +425,118 @@ def test_daily_chart(store, site):
     assert [p["top"] for p in found["panels"]] == ["10K", "5"] and len(found["marks"]) == 1
     assert sum(t["failed"] for t in found["table"]) == 3 and sum(bool(b["path"]) for b in found["panels"][1]["bars"]) == 1
     assert all(chart.LEFT <= b["x"] <= chart.WIDTH for p in found["panels"] for b in p["bars"])
+
+
+def test_reports_of_untrusted_reporters_raise_no_alarm(store, site):
+    """The same reports raise the alarms once their reporter is trusted."""
+    def forged(days, ip, ok, dkim, spf):
+        end = int(time.time())
+        with store.db() as db:
+            for day in days:
+                sync.save_report(db, 1, D, {
+                    "policy_domain": D, "org": "forger", "report_id": f"{ip}{day}", "begin": end - day * DAY - 86399, "end": end - day * DAY,
+                    "policy": {"p": "none"}, "sent_by": "forger.example", "auth": "pass", "records": [
+                        {"ip": ip, "count": 200, "disposition": "none", "dkim_aligned": ok and bool(dkim), "spf_aligned": ok, "header_from": D,
+                         "dkim": dkim, "spf": spf}]})
+
+    report(store, "8.8.1.7", 100, days=range(1, 40))
+    with store.db() as db:
+        db.execute("UPDATE mailboxes SET trusted=0")
+    forged(range(6, 40), "7.7.7.7", True, [{"domain": D, "selector": "gone", "result": "pass"}], [{"domain": D, "scope": "mfrom", "result": "pass"}])
+    forged(range(1, 4), "7.7.7.7", False, [], [])
+    forged(range(1, 4), "7.7.8.8", False, [], [])
+    found, _ = site.look()
+    assert keys(store) == {"dmarc-none"}
+    assert found["7.7.7.0/24"]["untrusted"] == found["7.7.7.0/24"]["mails"], "the page still shows and labels them"
+    assert "change nothing in DNS" in found["7.7.8.0/24"]["repair"]
+    trust(store, ("forger", "forger.example"))
+    site.look()
+    assert {"spf-misses-sender", "sender-new", "sender-drop"} <= keys(store)
+
+
+def test_report_under_a_trusted_name_that_fails_dmarc_does_not_count(store, site):
+    with store.db() as db:
+        db.execute("UPDATE mailboxes SET trusted=0")
+    from_reporter(store, "big", "big.example", "8.8.1.7", 100)
+    trust(store, ("big", "big.example"))
+    from_reporter(store, "big", "big.example", "7.7.7.7", 100, ok=False, days=[2, 4])
+    with store.db() as db:
+        db.execute("UPDATE reports SET auth='fail' WHERE id IN (SELECT report FROM records WHERE ip='7.7.7.7')")
+        assert {g["sender"] for g in senders.groups(db, D, only_trusted=True)} == {"8.8.1.0/24"}
+        db.execute("UPDATE reports SET auth='fail'")  # the mail server marks all of them, so the mark says nothing
+        assert len(senders.groups(db, D, only_trusted=True)) == 2
+
+
+def test_without_a_trusted_reporter_nothing_is_called_good(store, site):
+    report(store, "8.8.1.7", 100, dkim=[(D, "s1", "pass")])
+    with store.db() as db:
+        db.execute("UPDATE mailboxes SET trusted=0")
+        db.execute("UPDATE reports SET mailbox_id=1")
+    site.look()
+    with store.db() as db:
+        current = state(db.execute("SELECT * FROM domain_state").fetchone())
+    assert current["areas"]["mail"]["reasons"] == [checks.UNTRUSTED] and "rua-elsewhere" not in keys(store)
+
+
+def mixed(store, *parts, good=10000):
+    """One provider with good mail and failing parts: (mails, From domain, signing domain, technical sender, own signature broken)"""
+    end = int(time.time()) - DAY
+    rows = [(good, D, None, None, False, True), *((*p, False) for p in parts)]
+    with store.db() as db:
+        trusted_report(db, D, {
+            "policy_domain": D, "org": "r", "report_id": f"mixed{len(parts)}{good}{parts}", "begin": end - 86399, "end": end, "policy": {"p": "none"},
+            "records": [{"ip": "8.8.1.7", "count": n, "disposition": "none", "dkim_aligned": ok, "spf_aligned": False, "header_from": name,
+                         "dkim": [{"domain": d, "selector": "x", "result": r} for d, r in ((signed, "pass"), (broken and D, "fail")) if d],
+                         "spf": [{"domain": envelope, "scope": "mfrom", "result": "pass"}] if envelope else []}
+                        for n, name, signed, envelope, broken, ok in rows]})
+
+
+def test_large_provider_does_not_hide_a_failing_service(store, site):
+    report(store, "8.8.1.7", 10000)
+    mixed(store, (2250, f"invoices.{D}", "tenant.org", "bounce.tenant.org", False), (15, D, None, "other.org", False))
+    found, step = site.look()
+    g = found["mailer.net"]
+    assert g["works"] and g["ask"] == 1 and step["ask"] == 1 and step["state"] == "wait", step
+    [part] = g["parts"]
+    assert (part["from_"], part["signed"], part["envelope"], part["failed"]) == (f"invoices.{D}", ["tenant.org"], ["tenant.org"], 2250)
+    site.decide("mailer.net", "foreign")
+    assert site.look()[1]["ask"] == 1, "an old decision about the whole provider must not cover it"
+    site.decide(part["key"], "own")
+    step = site.look()[1]
+    assert step["ask"] == 0 and any(f"invoices.{D} through mailer.net" in t for t in step["todo"]) and step["lost"]["own"] == 2250
+    site.decide(part["key"], "foreign")
+    step = site.look()[1]
+    assert step["state"] == "ready" and step["lost"]["foreign"] == 2265
+    with store.db() as db:
+        effect = trial.effect(db, D, "DMARC", "_dmarc." + D, site.dns.client(), site.dns.client(), "", "")
+    assert effect["failing"] == {"foreign": 2265}
+
+
+def test_scattered_failures_are_collected(store, site):
+    report(store, "8.8.1.7", 1000)
+    mixed(store, *((9, f"invoices.{D}", None, f"b.s{i}.org", False) for i in range(5)), *((1, f"x{i}.{D}", None, None, False) for i in range(25)))
+    [a, b] = site.look()[0]["mailer.net"]["parts"]
+    assert (a["from_"], a["failed"], a["various"]) == (f"invoices.{D}", 45, True) and (b["from_"], b["failed"]) == ("", 25)
+
+
+def test_forwarded_mail_of_a_large_provider(store, site):
+    report(store, "8.8.1.7", 1000)
+    mixed(store, (600, D, None, "list.org", True), (30, D, None, "tenant.org", False))
+    found, _ = site.look()
+    assert [p["guess"] for p in found["mailer.net"]["parts"]] == ["forwarder", "own"] and found["mailer.net"]["ask"] == 2
+    site.decide("mailer.net", "forwarder")
+    assert [p["decision"] for p in site.look()[0]["mailer.net"]["parts"]] == ["forwarder", ""]
+
+
+def test_drop_of_one_service_inside_a_large_provider(store, site):
+    report(store, "8.8.1.7", 10000, days=range(1, 40))
+    now = int(time.time())
+    with store.db() as db:
+        for day in range(1, 40):
+            trusted_report(db, D, {
+                "policy_domain": D, "org": "r", "report_id": f"news{day}", "begin": now - day * DAY - 86399, "end": now - day * DAY, "policy": {"p": "none"},
+                "records": [{"ip": "8.8.1.7", "count": 30, "disposition": "none", "dkim_aligned": day > 4, "spf_aligned": False,
+                             "header_from": f"news.{D}", "dkim": [], "spf": []}]})
+    site.look()
+    with store.db() as db:
+        assert f"news.{D} through mailer.net fell" in db.execute("SELECT text FROM findings WHERE key='sender-drop'").fetchone()["text"]

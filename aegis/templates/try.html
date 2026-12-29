@@ -17,6 +17,7 @@
 {% set m = result.mail %}
 <h2 role="status"><span class="tag {{ result.verdict[0] }}">{{ {"good": "Looks safe", "warn": "Look closer", "bad": "Harmful", "info": "No change"}[result.verdict[0]] }}</span> {{ result.verdict[1] }}</h2>
 <h3>Your mail, last 30 days</h3>
+<p class="muted">Only reports from trusted reporters are used.</p>
 {% if m.mails %}
 <div class="scroll"><table><thead><tr><th></th><th class="num">Now</th><th class="num">With this record</th></tr></thead><tbody>
 <tr><th>Pass DMARC</th><td class="num">{{ "{:,}".format(m.before) }}</td><td class="num">{{ "{:,}".format(m.after) }}</td></tr>
@@ -28,7 +29,7 @@
 {% for title, rows in (("Would fail, but passes now", m.lost), ("Would pass, but fails now", m.gained)) if rows %}<h3>{{ title }}</h3>
 <ul>{% for s in rows[:20] %}<li>{{ s.sender }}: {{ "{:,}".format(s.mails) }} mails{% if s.decision %}, {{ names[s.decision]|lower }}{% endif %}</li>{% endfor %}{% if rows|length > 20 %}<li>{{ rows|length - 20 }} more senders</li>{% endif %}</ul>{% endfor %}
 {% if m.unclear %}<p>{{ "{:,}".format(m.unclear) }} mails are not certain. {% if kind == "DKIM" %}AEGIS cannot see which private key your system signs with. Change the key there at the same time, or publish the new key under a new name first.{% else %}A part of the SPF check could not be calculated.{% endif %}</p>{% endif %}
-{% else %}<p>No reports cover the last 30 days.</p>{% endif %}
+{% else %}<p>No trusted reports cover the last 30 days.</p>{% endif %}
 {{ lookups(result.spf) }}
 {% if result.new %}<h3>New findings</h3><ol class="findings">{% for f in result.new %}{{ finding(f) }}{% endfor %}</ol>{% endif %}
 {% if result.solved %}<h3>Solved</h3><ul>{% for f in result.solved %}<li>{{ f.title }}</li>{% endfor %}</ul>{% endif %}

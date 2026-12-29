@@ -94,6 +94,7 @@ CREATE TABLE IF NOT EXISTS claims (
 ADDED = (
     ("findings", "seen", "INTEGER NOT NULL DEFAULT 0"),  # last check that really found it
     ("dns_changes", "outcome", "TEXT"),  # result of the 14-day watch
+    ("dns_changes", "confirmed_by", "TEXT"),  # who said that the change was meant, NULL while nobody did
     ("dns_changes", "note", "TEXT NOT NULL DEFAULT ''"),  # a comment, with the name of its author
     ("dns_changes", "note_by", "TEXT NOT NULL DEFAULT ''"),
     ("domains", "use", "TEXT NOT NULL DEFAULT ''"),  # what the domain is used for, see senders.USES
@@ -110,7 +111,16 @@ ADDED = (
     ("reports", "detail", "INTEGER NOT NULL DEFAULT 0"),  # 1 when its records have the two columns above, 2 with those below
     ("reports", "auth", "TEXT"),  # what the mailbox says about the DMARC result of the mail that brought the report
     ("reports", "sent_by", "TEXT"),  # domain that sent this mail, NULL if the mail was gone before AEGIS stored it
+    ("reports", "vouched", "INTEGER NOT NULL DEFAULT 0"),  # 1 if it was trusted when its mailbox was removed
 )
+# An administrator chose the reporter. Anybody can write any name into a report, so the sending domain belongs to the choice. Reports that
+# were stored without it follow the choice for their name.
+CHOSEN = ("(EXISTS (SELECT 1 FROM mailboxes m WHERE m.id=r.mailbox_id AND m.trusted) OR EXISTS (SELECT 1 FROM "
+          "reporters t WHERE t.mailbox_id=r.mailbox_id AND t.org=r.org AND (r.sent_by IS NULL OR t.sent_by=r.sent_by)))")
+# Reports that findings, alerts and advice may rely on. A mail that fails DMARC although others of the same reporter pass is probably forged.
+# Without its mailbox, a report keeps the answer it had when the mailbox was removed.
+TRUSTED = (f"(CASE WHEN r.mailbox_id IS NULL THEN r.vouched ELSE {CHOSEN} AND NOT (coalesce(r.auth,'')='fail' AND EXISTS (SELECT 1 FROM "
+           "reports o WHERE o.mailbox_id=r.mailbox_id AND o.org=r.org AND o.sent_by=r.sent_by AND o.auth='pass')) END)")
 READ_AGAIN = 28 * 86400  # some companies archive older mail and lose its attachments
 
 
@@ -141,9 +151,12 @@ class Store:
             for table, column, definition in ADDED:
                 if column not in {r["name"] for r in db.execute(f"PRAGMA table_info({table})")}:
                     db.execute(f"ALTER TABLE {table} ADD COLUMN {column} {definition}")
+                    if (table, column) == ("dns_changes", "confirmed_by"):  # do not ask about changes of long ago
+                        db.execute("UPDATE dns_changes SET confirmed_by='' WHERE at<?", (now() - 30 * 86400,))
                     if (table, column) == ("reports", "sent_by"):  # fill the new columns from the mail that is still there
                         db.execute("DELETE FROM messages WHERE status IN ('report','duplicate') AND received>=?", (now() - READ_AGAIN,))
                         db.execute("UPDATE mailboxes SET full_scan_at=NULL, scan_request=scan_request+1")
+            db.execute("CREATE INDEX IF NOT EXISTS reports_sender ON reports(mailbox_id, org, sent_by, auth)")
             db.execute("INSERT OR REPLACE INTO settings VALUES ('version',?)", (__version__,))
         os.chmod(self.path, 0o600)
 

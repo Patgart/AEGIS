@@ -8,7 +8,7 @@ from collections import defaultdict
 
 from . import checks, claims, senders, spf, watch
 from .dnsclient import Dns, within
-from .store import now
+from .store import TRUSTED, now
 from .web_fetch import FetchError, fetch
 
 log = logging.getLogger("aegis.monitor")
@@ -49,11 +49,12 @@ class Rdap:
 
 
 def gather(db, domain) -> checks.Reports:
-    """Summarise the stored reports of the last 30 days."""
+    """Summarise the stored reports of the last 30 days. Only trusted ones count, because findings and alerts are built on them."""
     since = now() - MONTH
     result, senders = checks.Reports(), {}
     for row in db.execute("SELECT x.ip, x.spf, x.dkim_aligned, sum(x.count) AS mails, max(r.end) AS last FROM records x "
                           "JOIN reports r ON r.id=x.report WHERE r.domain=? AND r.end>=? AND x.spf_aligned=1 "
+                          f"AND {TRUSTED} "
                           "GROUP BY x.ip, x.spf, x.dkim_aligned", (domain, since)):
         key = (row["ip"], checks.spf_passes(row["spf"], domain))
         s = senders.setdefault(key, checks.Sender(row["ip"], 0, 0, True, key[1]))
@@ -63,17 +64,23 @@ def gather(db, domain) -> checks.Reports:
     selectors = defaultdict(lambda: [0, 0])
     for row in db.execute("SELECT x.dkim, sum(x.count) AS mails, max(r.end) AS last FROM records x "
                           "JOIN reports r ON r.id=x.report WHERE r.domain=? AND r.end>=? AND x.dkim_aligned=1 "
+                          f"AND {TRUSTED} "
                           "GROUP BY x.dkim", (domain, since)):
         for name in set(checks.dkim_passes(row["dkim"], domain)):
             selectors[name][0] += row["mails"]
             selectors[name][1] = max(selectors[name][1], row["last"])
     result.selectors = [checks.Selector(n, *v) for n, v in sorted(selectors.items(), key=lambda i: -i[1][0])]
+    # A name only says where to look in DNS, so every report may contribute. Trusted ones come first.
     result.names = [r[0].lower().rstrip(".") for r in db.execute(
         "SELECT x.header_from FROM records x JOIN reports r ON r.id=x.report WHERE r.domain=? AND r.end>=? "
         "AND (x.dkim_aligned=1 OR x.spf_aligned=1) AND x.header_from IS NOT NULL "
-        "GROUP BY x.header_from ORDER BY sum(x.count) DESC LIMIT ?", (domain, since, checks.MAX_NAMES))]
-    result.latest = db.execute("SELECT max(end) FROM reports WHERE domain=? AND end<=?", (domain, now() + 86400)).fetchone()[0] or 0
-    result.days = db.execute("SELECT count(DISTINCT end/86400) FROM reports WHERE domain=? AND end>=?",
+        f"GROUP BY x.header_from ORDER BY max({TRUSTED}) DESC, sum(x.count) DESC LIMIT ?", (domain, since, checks.MAX_NAMES))]
+    result.latest = db.execute(f"SELECT max(end) FROM reports r WHERE domain=? AND end<=? AND {TRUSTED}", (domain, now() + 86400)).fetchone()[0] or 0
+    result.received = bool(db.execute("SELECT 1 FROM reports WHERE domain=? LIMIT 1", (domain,)).fetchone())
+    if db.execute("SELECT 1 FROM reports WHERE domain=? AND end>=? LIMIT 1", (domain, since)).fetchone() and not db.execute(
+            f"SELECT 1 FROM reports r WHERE domain=? AND end>=? AND {TRUSTED} LIMIT 1", (domain, since)).fetchone():
+        result.untrusted = checks.UNTRUSTED
+    result.days = db.execute(f"SELECT count(DISTINCT end/86400) FROM reports r WHERE domain=? AND end>=? AND {TRUSTED}",
                              (domain, result.latest - MONTH)).fetchone()[0]
     boxes = db.execute("SELECT kind, config, last_ok, last_error, full_scan_at FROM mailboxes WHERE enabled=1").fetchall()
     result.mailbox_ok = bool(boxes) and all(b["last_ok"] and not b["last_error"] and b["last_ok"] > now() - 86400 for b in boxes)
@@ -85,9 +92,9 @@ def gather(db, domain) -> checks.Reports:
             result.addresses += (address,)
     old = [b for b in boxes if (b["last_ok"] or 0) < now() - 86400]
     result.complete = bool(boxes) and not old and all(b["full_scan_at"] for b in boxes)
-    if result.latest and not boxes:
+    if result.received and not boxes:
         result.stale = "No mailbox is connected, so the results about mail are not updated."
-    elif result.latest and old:
+    elif result.received and old:
         result.stale = "A mailbox was not read for more than a day, so the results about mail can be out of date."
     return result
 
@@ -171,17 +178,19 @@ class Monitor:
                 return
             pending = False if result.internal else self._remember(db, domain, result.records, started)
             self._explain(db, domain, result)
+            watch.crucial(db, domain, result)
             if not result.internal:
                 watch.run(db, domain, result, started)
                 senders.examine(db, domain, result)
             known = {r["key"]: r for r in db.execute("SELECT * FROM findings WHERE domain=?", (domain,))}
             fresh = {f["key"] for f in result.findings}
             seen = dict.fromkeys(fresh, started)
-            # An unread mailbox does not keep the DNS checks from seeing a repair.
-            failed = {area for area, reasons in result.unknown.items() if set(reasons) - {reports.stale}}
+            # An unread mailbox or a missing choice of reporters does not keep the DNS checks from seeing a repair.
+            failed = {area for area, reasons in result.unknown.items() if set(reasons) - {reports.stale, reports.untrusted}}
             for old in known.values():
                 # A failed lookup must not make a problem look solved.
                 if old["key"] not in fresh and old["area"] in failed and not result.internal \
+                        and not old["key"].startswith("change-") \
                         and old["seen"] > started - KEEP:
                     result.findings.append(dict(old))
                     seen[old["key"]] = old["seen"]
@@ -205,6 +214,8 @@ class Monitor:
         for key in old.keys() - current.keys():
             if key[0] == "CNAME":  # an alias that was removed
                 current[key] = ([], "")
+            elif key[0] == "DMARC" and current.get(("DMARC", f"_dmarc.{domain}"), ([],))[0]:  # its own record replaced the inherited one
+                db.execute("DELETE FROM dns_records WHERE domain=? AND kind=? AND name=?", (domain, *key))
             elif key[0] == "DKIM":  # no longer named in the reports
                 db.execute("DELETE FROM dns_records WHERE domain=? AND kind=? AND name=?", (domain, *key))
         for (kind, name), (values, error) in current.items():

@@ -8,9 +8,9 @@ from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 
 from . import origin, spf
-from .checks import tags
+from .checks import UNTRUSTED, tags
 from .dnsclient import is_name, registrable
-from .store import now
+from .store import TRUSTED, now
 from .watch import network
 
 log = logging.getLogger("aegis.senders")
@@ -23,16 +23,13 @@ DECISIONS = {"own": "Ours", "forwarder": "Forwards our mail", "gateway": "Checks
 # Security services that check mail in the middle of its way and hand it back to the customer's own mail server, with the name in
 # their ARC seal. Source: Check Point, Harmony Email admin guide, "Trusted ARC Sealers".
 GATEWAYS = {"cloud-sec-av.com": ("Check Point Harmony Email", "checkpointcloudsec.com")}
-# Reports that may carry advice. Anybody can write any name into a report, so the sending domain belongs to the choice. Reports that were
-# stored without it follow the choice for their name. Without a mailbox, nobody can be asked any more.
-TRUSTED = ("(r.mailbox_id IS NULL OR EXISTS (SELECT 1 FROM mailboxes m WHERE m.id=r.mailbox_id AND m.trusted) OR EXISTS (SELECT 1 FROM "
-           "reporters t WHERE t.mailbox_id=r.mailbox_id AND t.org=r.org AND (r.sent_by IS NULL OR t.sent_by=r.sent_by)))")
 # What a domain is used for decides how strict its policy should become (RFC 9989, section 7.4).
 USES = {"people": "People write mail with it", "systems": "Only systems send with it, such as newsletters or invoices", "none": "It never sends mail"}
 ENOUGH = 0.95  # share of the mail that trusted reporters must cover
 MICROSOFT = "Enterprise Outlook"  # reports with this name come from Microsoft 365, where companies also see their own mail
 FINE = 0.98  # with this pass rate a sender works; the rest is usually lost on the way through forwarding
 MIN_FAILED = 5
+MIN_PART = 20  # from this many failing mails on, a part of a sender needs a decision, however large the sender is
 LATELY, DROP = 3 * DAY, 0.2  # a sender that falls by this share within the latest reports has a problem
 NEW = 14 * DAY
 
@@ -89,7 +86,7 @@ def look_up(store, make_dns) -> bool:
 def listed_in_spf(db, dns, domain) -> list[str]:
     """Servers with failing mail that today's SPF record nevertheless allows. This is a strong sign that they are yours."""
     rows = db.execute("SELECT x.ip FROM records x JOIN reports r ON r.id=x.report WHERE r.domain=? AND r.end>=? "
-                      "AND NOT x.dkim_aligned AND NOT x.spf_aligned GROUP BY x.ip ORDER BY sum(x.count) DESC LIMIT 50",
+                      f"AND NOT x.dkim_aligned AND NOT x.spf_aligned GROUP BY x.ip ORDER BY max({TRUSTED}) DESC, sum(x.count) DESC LIMIT 50",
                       (domain, now() - MONTH)).fetchall()
     return [r["ip"] for r in rows if spf.check(dns, r["ip"], domain) == "pass"]
 
@@ -100,8 +97,37 @@ def key_of(ip, host) -> str:
     return (registrable(host) or host) if host else origin.owned(ip) or network(ip)
 
 
+def clean(name) -> str:
+    """The From domain of a report row, '' if it is none. Reports can contain anything."""
+    name = (name or "").lower().rstrip(".")
+    return name if is_name(name) else ""
+
+
+def _others(row, own) -> tuple[set, set, bool]:
+    """Foreign domains that signed the mail, foreign technical senders, and whether an own signature was broken."""
+    names, broken = {"dkim": set(), "spf": set()}, False
+    for kind, target in names.items():
+        for e in json.loads(row[kind] or "[]"):
+            name = (e.get("domain") or "").lower().rstrip(".")
+            if not is_name(name):
+                continue
+            if registrable(name) != own and e.get("result") == "pass":
+                target.add(name)
+            elif kind == "dkim" and registrable(name) == own and e.get("result") not in ("pass", "none", None):
+                broken = True
+    return names["dkim"], names["spf"], broken
+
+
+def identity(row, own) -> tuple[str, str, str]:
+    """What tells failing mail of one server apart: From domain, signing domains, technical senders. At a large provider, only this shows
+    whose mail it is. Names are shortened to what somebody can register, because many change with each mail."""
+    short = (", ".join(sorted({registrable(n) or n for n in names})[:3]) for names in _others(row, own)[:2])
+    return clean(row["header_from"]), *short
+
+
 def groups(db, domain, in_spf=(), only_trusted=False) -> list[dict]:
-    """The senders of the last 30 days. Servers of one organisation count as one sender."""
+    """The senders of the last 30 days. Servers of one organisation count as one sender. Where some of its mail passes, the failing mail is
+    split into parts, so that a large provider cannot hide it."""
     trusted = f"AND {TRUSTED} " if only_trusted else ""
     since, found, own, in_spf = now() - MONTH, {}, registrable(domain), set(in_spf)
     decided = {r["sender"]: r for r in db.execute("SELECT * FROM decisions WHERE domain=?", (domain,))}
@@ -110,39 +136,44 @@ def groups(db, domain, in_spf=(), only_trusted=False) -> list[dict]:
         key = key_of(ip, host)
         return found.setdefault(key, {"sender": key, "mails": 0, "passed": 0, "dkim": 0, "spf": 0, "ips": defaultdict(int),
                                       "pending": False, "signed": set(), "envelope": set(), "broken": 0, "in_spf": False,
-                                      "microsoft": 0, "named": 0, "home": 0, "arc": 0})
+                                      "microsoft": 0, "named": 0, "home": 0, "arc": 0, "untrusted": 0, "failing": {},
+                                      "names": defaultdict(lambda: [0, 0])})
 
     for row in db.execute(
-            "SELECT x.ip, h.name AS host, h.ip IS NULL AS pending, sum(x.count) AS mails, "
+            "SELECT x.ip, lower(coalesce(x.header_from, r.policy_domain)) AS header_from, h.name AS host, h.ip IS NULL AS pending, sum(x.count) AS mails, "
             "sum(CASE WHEN x.dkim_aligned OR x.spf_aligned THEN x.count ELSE 0 END) AS passed, "
             "sum(CASE WHEN x.dkim_aligned THEN x.count ELSE 0 END) AS dkim, sum(CASE WHEN x.spf_aligned THEN x.count ELSE 0 END) AS spf, "
             "sum(CASE WHEN r.org=? THEN x.count ELSE 0 END) AS microsoft, sum(CASE WHEN x.envelope_to IS NOT NULL THEN x.count ELSE 0 END) AS named, "
             "sum(CASE WHEN x.envelope_to=r.domain OR x.envelope_to IN (SELECT name FROM domains) THEN x.count ELSE 0 END) AS home, "
-            "sum(CASE WHEN x.override='arc' AND NOT x.dkim_aligned AND NOT x.spf_aligned THEN x.count ELSE 0 END) AS arc "
+            "sum(CASE WHEN x.override='arc' AND NOT x.dkim_aligned AND NOT x.spf_aligned THEN x.count ELSE 0 END) AS arc, "
+            f"sum(CASE WHEN {TRUSTED} THEN 0 ELSE x.count END) AS untrusted "
             "FROM records x JOIN reports r ON r.id=x.report LEFT JOIN hosts h ON h.ip=x.ip "
-            f"WHERE r.domain=? AND r.end>=? {trusted}GROUP BY x.ip", (MICROSOFT, domain, since)):
+            f"WHERE r.domain=? AND r.end>=? {trusted}GROUP BY 1, 2", (MICROSOFT, domain, since)):
         g = group(row["ip"], row["host"])
-        for field in ("mails", "passed", "dkim", "spf", "microsoft", "named", "home", "arc"):
+        for field in ("mails", "passed", "dkim", "spf", "microsoft", "named", "home", "arc", "untrusted"):
             g[field] += row[field]
         g["ips"][row["ip"]] += row["mails"]
         g["pending"] |= bool(row["pending"])
         g["in_spf"] |= row["ip"] in in_spf
+        total = g["names"][clean(row["header_from"])]
+        total[0] += row["mails"]
+        total[1] += row["passed"]
     for row in db.execute(
-            "SELECT x.ip, h.name AS host, x.dkim, x.spf, sum(x.count) AS mails FROM records x JOIN reports r ON r.id=x.report "
+            "SELECT x.ip, lower(coalesce(x.header_from, r.policy_domain)) AS header_from, h.name AS host, x.dkim, x.spf, sum(x.count) AS mails, "
+            f"sum(CASE WHEN {TRUSTED} THEN 0 ELSE x.count END) AS untrusted FROM records x JOIN reports r ON r.id=x.report "
             f"LEFT JOIN hosts h ON h.ip=x.ip WHERE r.domain=? AND r.end>=? AND NOT x.dkim_aligned AND NOT x.spf_aligned {trusted}"
-            "GROUP BY x.ip, x.dkim, x.spf", (domain, since)):
+            "GROUP BY 1, 2, 4, 5", (domain, since)):
         g = group(row["ip"], row["host"])
-        for kind, target in (("dkim", "signed"), ("spf", "envelope")):
-            for e in json.loads(row[kind] or "[]"):
-                name = (e.get("domain") or "").lower().rstrip(".")
-                if not is_name(name):
-                    continue
-                if registrable(name) != own and e.get("result") == "pass":
-                    g[target].add(name)
-                elif kind == "dkim" and registrable(name) == own and e.get("result") not in ("pass", "none", None):
-                    g["broken"] += row["mails"]
+        signed, envelope, broken = _others(row, own)
+        g["signed"] |= signed
+        g["envelope"] |= envelope
+        g["broken"] += row["mails"] * broken
+        part = g["failing"].setdefault(identity(row, own), {"failed": 0, "broken": 0, "untrusted": 0})
+        part["failed"] += row["mails"]
+        part["broken"] += row["mails"] * broken
+        part["untrusted"] += row["untrusted"]
     total = sum(g["mails"] for g in found.values())
-    limit = max(MIN_FAILED, total // 10000)
+    limit = min(MIN_PART, max(MIN_FAILED, total // 10000))
     for g in found.values():
         g["failed"] = g["mails"] - g["passed"]
         g["signed"], g["envelope"] = sorted(g["signed"])[:3], sorted(g["envelope"])[:3]
@@ -162,10 +193,74 @@ def groups(db, domain, in_spf=(), only_trusted=False) -> list[dict]:
         # Mail that a gateway delivers itself is seen by receivers other than Microsoft 365.
         g["direct"] = g["mails"] - g["microsoft"] >= max(100, 0.05 * g["mails"])
         g["check"] = spf_only(g) and not g["decision"] and not g["service"]
-        g["ask"] = not g["works"] and not g["small"] and not g["decision"]
         g["guess"], g["reason"] = _guess(g, own)
         g["repair"] = "" if g["works"] else _repair(g, domain)
+        g["parts"], g["covers"] = _parts(g, domain, decided)
+        g["mixed"] = bool(g["parts"])
+        if g["mixed"]:
+            g["ask"] = sum(not p["decision"] for p in g["parts"])
+        else:
+            g["ask"] = int(not g["works"] and not g["small"] and not g["decision"])
+        g["settled"] = bool(g["decision"]) or any(p["by"] for p in g["parts"])
     return sorted(found.values(), key=lambda g: (-g["failed"], -g["mails"], g["sender"]))
+
+
+def _parts(g, domain, decided) -> tuple[list[dict], dict]:
+    """The failing mail of a sender that also has passing mail, by From domain, signing domain and technical sender. Each part from a fixed
+    number of mails on needs its own decision, however much other mail the sender has. Also returns which failing mail is in which part."""
+    if g["passed"] < MIN_PART or not g["failed"]:
+        return [], {}
+    chosen, scattered, rest = {}, defaultdict(list), []
+    for key, part in g["failing"].items():
+        mails, passed = g["names"][key[0]]
+        if part["failed"] >= MIN_PART:
+            chosen[key] = [key]
+        elif not g["works"] or passed < FINE * mails:  # otherwise the usual loss through forwarding
+            scattered[key[0]].append(key)
+
+    def failed(keys):
+        return sum(g["failing"][k]["failed"] for k in keys)
+
+    for name, keys in scattered.items():
+        if failed(keys) >= MIN_PART:
+            chosen[name, "*", "*"] = keys
+        else:
+            rest += keys
+    if failed(rest) >= MIN_PART or rest and not chosen and not g["works"] and not g["small"]:
+        chosen["*", "*", "*"] = rest
+    parts, covers = [], {}
+    for (name, signed, envelope), keys in chosen.items():
+        p = {field: sum(g["failing"][k][field] for k in keys) for field in ("failed", "broken", "untrusted")}
+        various = signed == "*"
+        p.update(key="|".join((g["sender"], name, signed, envelope)), sender=g["sender"], from_="" if name == "*" else name, various=various,
+                 signed=[] if various else list(filter(None, signed.split(", "))), envelope=[] if various else list(filter(None, envelope.split(", "))),
+                 in_spf=g["in_spf"])
+        p["label"] = f"{p['from_'] or 'other names'} through {g['sender']}"
+        choice = decided.get(p["key"])
+        p["by"] = choice["by"] if choice else ""
+        p["decision"] = choice["decision"] if choice else _inherited(g, p)
+        p["guess"], p["reason"] = _guess_part(p)
+        p["repair"] = _repair(p, p["from_"] or domain)
+        parts.append(p)
+        covers.update(dict.fromkeys(keys, p))
+    return sorted(parts, key=lambda p: (-p["failed"], p["key"])), covers
+
+
+def _inherited(g, p) -> str:
+    """The decision about the whole sender, where it fits this part. "Not ours" cannot fit, because other mail of the sender passes as yours."""
+    if g["decision"] == "gateway" or g["gateway"] and not g["direct"]:
+        return "gateway"
+    if g["decision"] == "own" and not g["works"]:
+        return "own"
+    if g["decision"] == "forwarder" and p["broken"] >= 0.5 * p["failed"]:
+        return "forwarder"
+    return ""
+
+
+def role_of(g, row, own) -> str:
+    """The decision that applies to failing mail of this sender."""
+    part = g["covers"].get(identity(row, own))
+    return part["decision"] if part else "gateway" if g["gateway"] else g["decision"]
 
 
 def returned(db, domain=None) -> dict:
@@ -194,7 +289,7 @@ def unused_includes(db, dns, domain, record) -> list[str]:
     """Includes of the SPF record that no mail of the last 90 days needed. Empty when that is not certain."""
     at = now()
     includes = [v for _, m, v, _ in spf.parse(record).terms if m == "include"]
-    first = db.execute("SELECT min(begin) FROM reports WHERE domain=? AND end>=?", (domain, at - 90 * DAY)).fetchone()[0]
+    first = db.execute(f"SELECT min(begin) FROM reports r WHERE domain=? AND end>=? AND {TRUSTED}", (domain, at - 90 * DAY)).fetchone()[0]
     if not includes or not first or first > at - MONTH:
         return []
     ips = [r[0] for r in db.execute("SELECT DISTINCT x.ip FROM records x JOIN reports r ON r.id=x.report WHERE r.domain=? AND r.end>=? "
@@ -225,6 +320,14 @@ def _guess(g, own) -> tuple[str, str]:
     return "foreign", "Nothing in the reports connects this server to you. It is forged mail, or a service that was never set up for your domain."
 
 
+def _guess_part(p) -> tuple[str, str]:
+    if p["broken"] >= 0.5 * p["failed"]:
+        return "forwarder", ("This mail carries a signature of your domain that no longer fits. That is typical for mailing lists and forwarding, "
+                             "which change a mail on its way.")
+    return "own", ("Other mail from this provider passes as yours, so this can be a service of yours that is not set up yet. Strangers can use the same "
+                   "provider, so choose \"Ours\" only if you know the names.")
+
+
 def spf_only(g) -> bool:
     """A working sender without a DKIM signature of the domain. Its mail fails as soon as somebody forwards it."""
     return g["works"] and g["mails"] >= 100 and g["dkim"] < 0.05 * g["mails"] and (g["direct"] or not g["gateway"])
@@ -232,6 +335,8 @@ def spf_only(g) -> bool:
 
 def _repair(g, domain) -> str:
     """What to change so that the mail of an own sender passes. The most likely cause comes first."""
+    if g["untrusted"] and g["untrusted"] >= g.get("mails", g["failed"]):
+        return "Only reporters that nobody has marked as trusted name this mail. The reports can be forged, so change nothing in DNS because of them."
     if g["broken"] >= 0.5 * g["failed"]:
         return (f"The mail is signed for {domain}, but the signature no longer fits. Either something changes the mail after it was signed, "
                 "such as a disclaimer or a security service, or the key in DNS is not the one in use. Let the last server on the way sign.")
@@ -250,34 +355,38 @@ def _repair(g, domain) -> str:
 def _drops(db, domain, found) -> list[dict]:
     """Senders that worked and now fail. Looked at one by one, so that a wave of forged mail does not look like a problem of yours."""
     at = now()
-    latest = db.execute("SELECT max(end) FROM reports WHERE domain=? AND end<=?", (domain, at + DAY)).fetchone()[0] or 0
+    latest = db.execute(f"SELECT max(end) FROM reports r WHERE domain=? AND end<=? AND {TRUSTED}", (domain, at + DAY)).fetchone()[0] or 0
     if latest < at - 5 * DAY:
         return []
     totals = defaultdict(lambda: [0, 0, 0, 0])  # mails and passed before, mails and passed lately
     for r in db.execute(
-            "SELECT x.ip, h.name AS host, r.begin>=? AS late, sum(x.count) AS mails, "
+            "SELECT x.ip, lower(coalesce(x.header_from, r.policy_domain)) AS header_from, h.name AS host, r.begin>=? AS late, sum(x.count) AS mails, "
             "sum(CASE WHEN x.dkim_aligned OR x.spf_aligned THEN x.count ELSE 0 END) AS passed FROM records x JOIN reports r ON r.id=x.report "
-            "LEFT JOIN hosts h ON h.ip=x.ip WHERE r.domain=? AND r.end>=? GROUP BY 1, 3", (latest - LATELY, domain, at - MONTH)):
-        total = totals[key_of(r["ip"], r["host"])]
-        total[2 * r["late"]] += r["mails"]
-        total[2 * r["late"] + 1] += r["passed"]
-    skip = {g["sender"] for g in found if g["gateway"] or g["decision"] == "foreign"}
-    drops = []
-    for key, (mails, passed, late, late_passed) in totals.items():
-        if key not in skip and mails >= 100 and late >= 20 and passed >= 0.9 * mails and passed / mails - late_passed / late >= DROP:
-            drops.append({"sender": key, "before": 100 * passed / mails, "now": 100 * late_passed / late, "mails": late})
-    return sorted(drops, key=lambda d: -d["mails"])
+            f"LEFT JOIN hosts h ON h.ip=x.ip WHERE r.domain=? AND r.end>=? AND {TRUSTED} GROUP BY 1, 2, 4", (latest - LATELY, domain, at - MONTH)):
+        # Also by From domain, because a large provider can hide the failure of one service.
+        for name in {"", clean(r["header_from"])}:
+            total = totals[key_of(r["ip"], r["host"]), name]
+            total[2 * r["late"]] += r["mails"]
+            total[2 * r["late"] + 1] += r["passed"]
+    skip = {g["sender"] for g in found if g["gateway"] or g["decision"] == "foreign" and not g["mixed"]}
+    drops = {}
+    for (key, name), (mails, passed, late, late_passed) in sorted(totals.items()):  # the whole sender comes first
+        if key not in skip and (key, "") not in drops and mails >= 100 and late >= 20 and passed >= 0.9 * mails \
+                and passed / mails - late_passed / late >= DROP:
+            drops[key, name] = {"sender": f"{name} through {key}" if name else key, "before": 100 * passed / mails, "now": 100 * late_passed / late,
+                                "mails": late}
+    return sorted(drops.values(), key=lambda d: -d["mails"])
 
 
 def _fresh(db, domain, found) -> list[dict]:
     """Failing senders that appeared lately. Needs reports from the time before, otherwise every sender is new."""
     at = now()
-    if not db.execute("SELECT 1 FROM reports WHERE domain=? AND begin<?", (domain, at - 2 * NEW)).fetchone():
+    if not db.execute(f"SELECT 1 FROM reports r WHERE domain=? AND begin<? AND {TRUSTED}", (domain, at - 2 * NEW)).fetchone():
         return []
     # Names of servers are kept long enough to recognise a sender over this time.
     old = {key_of(r["ip"], r["host"]) for r in db.execute(
         "SELECT DISTINCT x.ip, h.name AS host FROM records x JOIN reports r ON r.id=x.report LEFT JOIN hosts h ON h.ip=x.ip "
-        "WHERE r.domain=? AND r.end>=? AND r.begin<?", (domain, at - 45 * DAY, at - NEW))}
+        f"WHERE r.domain=? AND r.end>=? AND r.begin<? AND {TRUSTED}", (domain, at - 45 * DAY, at - NEW))}
     return [g for g in found if g["ask"] and not g["pending"] and g["failed"] >= max(20, 0.4 * g["mails"]) and g["sender"] not in old]
 
 
@@ -286,8 +395,8 @@ def _names(items, text) -> str:
 
 
 def examine(db, domain, result) -> None:
-    """Add findings that need the grouped senders."""
-    everyone = groups(db, domain, result.facts.get("in_spf", ()))
+    """Add findings that need the grouped senders. Anybody can send a report, so only trusted ones may raise an alarm."""
+    everyone = groups(db, domain, result.facts.get("in_spf", ()), only_trusted=True)
     # After a DNS change, the comparison in watch.py already names the senders and the likely cause.
     if (drops := _drops(db, domain, everyone)) and not any(f["key"].startswith("watch:") for f in result.findings):
         result.add("sender-drop", "mail", "high", "A sender that worked now fails" if len(drops) == 1 else f"{len(drops)} senders that worked now fail",
@@ -313,7 +422,7 @@ def examine(db, domain, result) -> None:
 
 # --- the next step for the policy --------------------------------------------------------------
 
-SERIOUS = ("sender-drop", "spf-", "dkim-", "watch:", "dmarc-multiple", "dmarc-invalid", "rua-", "reports-stopped")
+SERIOUS = ("sender-drop", "spf-", "dkim-", "watch:", "dmarc-multiple", "dmarc-invalid", "rua-", "reports-stopped", "change-")
 NEXT = {"none": "quarantine", "quarantine": "reject"}
 
 
@@ -343,7 +452,7 @@ def advice(db, domain, state, senders, use="") -> dict | None:
     if policy not in ("none", "quarantine", "reject"):
         return None
     testing = found.get("t", "").lower() == "y" and policy != "none"
-    forwarders = any(g["failed"] and (g["decision"] or g["guess"]) == "forwarder" for g in senders)
+    forwarders = any(p["failed"] and (p["decision"] or p["guess"]) == "forwarder" for g in senders for p in g["parts"] or [g])
     if not testing and (policy == "reject" or policy == "quarantine" and use == "people"):
         return {"state": "done", "policy": policy, "forwarders": forwarders}
     if policy == "quarantine" and not testing and not use:
@@ -359,12 +468,15 @@ def advice(db, domain, state, senders, use="") -> dict | None:
                          "used for, or find out who sends."] if sending else []}
     basis = groups(db, domain, state["facts"].get("in_spf", ()), only_trusted=True)
     every = sum(g["mails"] for g in senders)
-    trusted, untrusted = sum(g["mails"] for g in basis) / every if every else 1, []
+    trusted, untrusted, gaps = sum(g["mails"] for g in basis) / every if every else 1, [], ""
     if trusted < ENOUGH:
         untrusted = [dict(r) for r in db.execute(
             f"SELECT DISTINCT m.id, m.name FROM reports r JOIN mailboxes m ON m.id=r.mailbox_id WHERE r.domain=? AND r.end>=? AND NOT {TRUSTED}",
             (domain, now() - MONTH))]
-    at, todo = now(), []
+        if every and not untrusted:
+            gaps = f"Only {100 * trusted:.0f} % of the mail comes from reports that AEGIS trusts, {100 * ENOUGH:.0f} % are needed. The others lost their " \
+                   "mailbox. Connect it again and choose the reporters, or wait until these reports are older than 30 days."
+    at, todo = now(), [gaps] if gaps else []
     since = in_force_since(db, domain, policy)
     latest = db.execute(f"SELECT max(end) FROM reports r WHERE domain=? AND end<=? AND {TRUSTED}", (domain, at + DAY)).fetchone()[0] or 0
     days = db.execute(f"SELECT count(DISTINCT end/86400) FROM reports r WHERE domain=? AND end>=? AND {TRUSTED}", (domain, at - MONTH)).fetchone()[0]
@@ -380,7 +492,8 @@ def advice(db, domain, state, senders, use="") -> dict | None:
     if any(g["pending"] for g in basis):
         todo.append("AEGIS still looks up the names of some senders. This takes a few minutes.")
     ask = sum(g["ask"] for g in basis)
-    if own := [g["sender"] for g in basis if g["decision"] == "own" and not g["works"] and not g["small"]]:
+    own = [g["sender"] for g in basis if not g["mixed"] and g["decision"] == "own" and not g["works"] and not g["small"]]
+    if own := own + [p["label"] for g in basis for p in g["parts"] if p["decision"] == "own"]:
         todo.append(f"Repair your own senders whose mail fails: {', '.join(own[:5])}{' and others' if len(own) > 5 else ''}.")
     if target == "reject" and (bare := [g["sender"] for g in basis if spf_only(g)]):
         todo.append(f"Let {_names(bare, str)} sign with DKIM. The standard demands signatures for p=reject, because forwarded mail passes only with them.")
@@ -391,11 +504,15 @@ def advice(db, domain, state, senders, use="") -> dict | None:
         if json.loads(change["outcome"] or '{"state":"watching"}')["state"] == "watching":
             todo.append(f"Wait until the 14 days after the last {change['kind']} change are over.")
             break
-    if any(state["areas"].get(a, {}).get("reasons") or state["areas"].get(a, {}).get("state") == "unknown" for a in ("forgery", "mail")):
+    seen = [state["areas"].get(a, {}) for a in ("forgery", "mail")]
+    # The missing choice of reporters has a line of its own.
+    if any(set(a.get("reasons") or ()) - {UNTRUSTED} or a.get("state") == "unknown" and not a.get("reasons") for a in seen):
         todo.append("AEGIS could not check everything. The reasons are at the top of this page.")
     lost = defaultdict(int)
     for g in senders:
-        lost["gateway" if g["gateway"] else g["decision"] or "open"] += g["failed"]
+        for p in g["parts"]:
+            lost[p["decision"] or "open"] += p["failed"]
+        lost["gateway" if g["gateway"] else g["decision"] or "open"] += g["failed"] - sum(p["failed"] for p in g["parts"])
     mails, passed = sum(g["mails"] for g in senders), sum(g["passed"] for g in senders)
     return {**change, "state": "wait" if todo or untrusted or ask else "ready", "untrusted": untrusted, "trusted": trusted, "ask": ask, "todo": todo,
             "age": age, "mails": mails, "failed": mails - passed, "lost": dict(lost), "silent": bool(mails) and not passed}
