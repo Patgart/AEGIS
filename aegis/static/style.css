@@ -63,3 +63,5 @@ h2 .tag { font-size:1rem; }
 .folded { list-style:none; padding:0; } .folded li { background:var(--card); border:1px solid var(--line); border-radius:.5rem; padding:.4rem 1rem; margin:.5rem 0; } .folded summary { font-weight:600; } .folded div { overflow-wrap:anywhere; } .folded pre { white-space:pre-wrap; }
 .networks details { font-weight:400; } .networks ul { padding-left:0; margin:.3rem 0; list-style:none; } .networks li { margin:.4rem 0; } .networks li small { display:block; } .areas dt a { color:inherit; text-decoration:none; } .areas dt a:hover { text-decoration:underline; }
 @media (max-width: 30rem) { .tabs.views { gap:0; } .views a { padding:.5rem .45rem; font-size:.95rem; } }
+.bar { display:block; width:100%; min-width:6rem; height:.4rem; margin:.25rem 0; } .bar .pass { fill:var(--series-1); } .bar .fail { fill:var(--series-2); }
+.filters { align-items:end; } .filters label { flex:0 1 13rem; } .filters .check { flex:0 0 auto; }

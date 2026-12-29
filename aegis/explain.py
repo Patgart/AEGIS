@@ -177,7 +177,11 @@ def _detail(title, facts, values) -> str:
     if title == "Mail servers":
         return f"{len(values.get('MX', []))} found." if values.get("MX") else "None are named."
     if title == "SPF record" and facts.get("spf"):
-        return f"It needs {facts['spf']['lookups']} of 10 allowed lookups."
+        text, unused = f"It needs {facts['spf']['lookups']} of 10 allowed lookups.", facts["spf"].get("unused")
+        if unused:
+            text += (f" No mail in the reports of the last 90 days needed {', '.join(unused[:5])}. If you no longer use the service, remove the "
+                     "entry. Everybody it allows can send as you. Mail inside your company or to receivers without reports is not visible here.")
+        return text
     if title == "DKIM keys":
         keys = facts.get("dkim") or {}
         if not keys:

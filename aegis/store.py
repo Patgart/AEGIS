@@ -94,6 +94,9 @@ CREATE TABLE IF NOT EXISTS claims (
 ADDED = (
     ("findings", "seen", "INTEGER NOT NULL DEFAULT 0"),  # last check that really found it
     ("dns_changes", "outcome", "TEXT"),  # result of the 14-day watch
+    ("dns_changes", "note", "TEXT NOT NULL DEFAULT ''"),  # a comment, with the name of its author
+    ("dns_changes", "note_by", "TEXT NOT NULL DEFAULT ''"),
+    ("domains", "use", "TEXT NOT NULL DEFAULT ''"),  # what the domain is used for, see senders.USES
     ("users", "role", "TEXT NOT NULL DEFAULT 'admin'"),  # admin or user; the first account was always the administrator
     ("users", "email", "TEXT NOT NULL DEFAULT ''"),
     ("users", "alerts", "INTEGER NOT NULL DEFAULT 0"),

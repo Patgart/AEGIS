@@ -27,6 +27,8 @@ GATEWAYS = {"cloud-sec-av.com": ("Check Point Harmony Email", "checkpointcloudse
 # stored without it follow the choice for their name. Without a mailbox, nobody can be asked any more.
 TRUSTED = ("(r.mailbox_id IS NULL OR EXISTS (SELECT 1 FROM mailboxes m WHERE m.id=r.mailbox_id AND m.trusted) OR EXISTS (SELECT 1 FROM "
            "reporters t WHERE t.mailbox_id=r.mailbox_id AND t.org=r.org AND (r.sent_by IS NULL OR t.sent_by=r.sent_by)))")
+# What a domain is used for decides how strict its policy should become (RFC 9989, section 7.4).
+USES = {"people": "People write mail with it", "systems": "Only systems send with it, such as newsletters or invoices", "none": "It never sends mail"}
 ENOUGH = 0.95  # share of the mail that trusted reporters must cover
 MICROSOFT = "Enterprise Outlook"  # reports with this name come from Microsoft 365, where companies also see their own mail
 FINE = 0.98  # with this pass rate a sender works; the rest is usually lost on the way through forwarding
@@ -166,6 +168,47 @@ def groups(db, domain, in_spf=(), only_trusted=False) -> list[dict]:
     return sorted(found.values(), key=lambda g: (-g["failed"], -g["mails"], g["sender"]))
 
 
+def returned(db, domain=None) -> dict:
+    """domain -> (mails, passed) that a security service handed back to the own Microsoft 365 in the last 30 days. Microsoft reports a mail
+    when it arrives and again when it comes back, so these would count twice. They say nothing about how other receivers see the domain."""
+    totals = defaultdict(lambda: [0, 0])
+    for r in db.execute(
+            "SELECT r.domain, x.ip, h.name AS host, sum(x.count) AS mails, sum(CASE WHEN x.dkim_aligned OR x.spf_aligned THEN x.count ELSE 0 END) "
+            "AS passed FROM reports r JOIN records x ON x.report=r.id LEFT JOIN hosts h ON h.ip=x.ip WHERE r.org=? AND r.end>=? "
+            "AND (? IS NULL OR r.domain=?) AND (x.envelope_to=r.domain OR x.envelope_to IN (SELECT name FROM domains)) GROUP BY r.domain, x.ip",
+            (MICROSOFT, now() - MONTH, domain, domain)):
+        total = totals[r["domain"], key_of(r["ip"], r["host"])]
+        total[0] += r["mails"]
+        total[1] += r["passed"]
+    decided = {(r["domain"], r["sender"]): r["decision"] for r in db.execute("SELECT domain, sender, decision FROM decisions")}
+    result = {}
+    for (name, sender), (mails, passed) in totals.items():
+        choice = decided.get((name, sender))
+        if choice == "gateway" or not choice and sender in GATEWAYS and passed >= FINE * mails:
+            before = result.get(name, (0, 0))
+            result[name] = (before[0] + mails, before[1] + passed)
+    return result
+
+
+def unused_includes(db, dns, domain, record) -> list[str]:
+    """Includes of the SPF record that no mail of the last 90 days needed. Empty when that is not certain."""
+    at = now()
+    includes = [v for _, m, v, _ in spf.parse(record).terms if m == "include"]
+    first = db.execute("SELECT min(begin) FROM reports WHERE domain=? AND end>=?", (domain, at - 90 * DAY)).fetchone()[0]
+    if not includes or not first or first > at - MONTH:
+        return []
+    ips = [r[0] for r in db.execute("SELECT DISTINCT x.ip FROM records x JOIN reports r ON r.id=x.report WHERE r.domain=? AND r.end>=? "
+                                    "AND x.spf_aligned LIMIT 5001", (domain, at - 90 * DAY))]
+    if not ips or len(ips) > 5000:
+        return []
+    for ip in ips:
+        # Every answer but a clear no counts as used.
+        includes = [i for i in includes if spf.check(dns, ip, i) in ("fail", "softfail", "neutral")]
+        if not includes:
+            break
+    return includes
+
+
 def _guess(g, own) -> tuple[str, str]:
     """What the reports suggest. A person decides."""
     if g["works"]:
@@ -289,7 +332,7 @@ def record_with(record, policy) -> str:
     return "; ".join([kept[0], f"p={policy}", *kept[1:]])
 
 
-def advice(db, domain, state, senders) -> dict | None:
+def advice(db, domain, state, senders, use="") -> dict | None:
     """What to do with the policy next, what is still missing, and what the step would have done to the last 30 days."""
     dmarc = (state or {}).get("facts", {}).get("dmarc")
     if not dmarc or state["internal"]:
@@ -300,9 +343,19 @@ def advice(db, domain, state, senders) -> dict | None:
     if policy not in ("none", "quarantine", "reject"):
         return None
     testing = found.get("t", "").lower() == "y" and policy != "none"
-    if policy == "reject" and not testing:
-        return {"state": "done", "policy": policy}
-    target = policy if testing else NEXT[policy]
+    forwarders = any(g["failed"] and (g["decision"] or g["guess"]) == "forwarder" for g in senders)
+    if not testing and (policy == "reject" or policy == "quarantine" and use == "people"):
+        return {"state": "done", "policy": policy, "forwarders": forwarders}
+    if policy == "quarantine" and not testing and not use:
+        return {"state": "choose", "policy": policy}
+    target = policy if testing else "reject" if use == "none" else NEXT[policy]
+    value = record_with(dmarc["record"], target)
+    change = {"policy": policy, "target": target, "value": value, "record": f'_dmarc.{domain}. TXT "{value}"', "sp": found.get("sp", "")}
+    if use == "none":
+        sending = [g["sender"] for g in senders if g["passed"]]
+        return {**change, "state": "wait" if sending else "ready", "unused": True, "seen": bool(senders), "untrusted": [], "ask": 0, "mails": 0,
+                "todo": [f"The reports show mail that passes DMARC, from {_names(sending, str)}. So the domain does send mail. Change what it is "
+                         "used for, or find out who sends."] if sending else []}
     basis = groups(db, domain, state["facts"].get("in_spf", ()), only_trusted=True)
     every = sum(g["mails"] for g in senders)
     trusted, untrusted = sum(g["mails"] for g in basis) / every if every else 1, []
@@ -328,6 +381,8 @@ def advice(db, domain, state, senders) -> dict | None:
     ask = sum(g["ask"] for g in basis)
     if own := [g["sender"] for g in basis if g["decision"] == "own" and not g["works"] and not g["small"]]:
         todo.append(f"Repair your own senders whose mail fails: {', '.join(own[:5])}{' and others' if len(own) > 5 else ''}.")
+    if target == "reject" and (bare := [g["sender"] for g in basis if spf_only(g)]):
+        todo.append(f"Let {_names(bare, str)} sign with DKIM. The standard demands signatures for p=reject, because forwarded mail passes only with them.")
     if serious := [r["title"] for r in db.execute("SELECT key, title FROM findings WHERE domain=?", (domain,)) if r["key"].startswith(SERIOUS)]:
         todo.append(f"Solve first: {serious[0]}{f' and {len(serious) - 1} more' if len(serious) > 1 else ''}.")
     for change in db.execute("SELECT kind, outcome FROM dns_changes WHERE domain=? AND kind IN ('SPF','DKIM') AND at>=?", (domain, at - 14 * DAY)):
@@ -340,8 +395,5 @@ def advice(db, domain, state, senders) -> dict | None:
     for g in senders:
         lost["gateway" if g["gateway"] else g["decision"] or "open"] += g["failed"]
     mails, passed = sum(g["mails"] for g in senders), sum(g["passed"] for g in senders)
-    return {"state": "wait" if todo or untrusted or ask else "ready", "untrusted": untrusted, "trusted": trusted, "ask": ask, "policy": policy, "target": target, "todo": todo, "age": age, "mails": mails,
-            "failed": mails - passed, "lost": dict(lost), "silent": bool(mails) and not passed,
-            "value": (value := record_with(dmarc["record"], target)), "record": f'_dmarc.{domain}. TXT "{value}"', "sp": found.get("sp", ""),
-            "spf_only": [g["sender"] for g in senders if spf_only(g)],
-            "forwarders": any(g["failed"] and (g["decision"] or g["guess"]) == "forwarder" for g in senders)}
+    return {**change, "state": "wait" if todo or untrusted or ask else "ready", "untrusted": untrusted, "trusted": trusted, "ask": ask, "todo": todo,
+            "age": age, "mails": mails, "failed": mails - passed, "lost": dict(lost), "silent": bool(mails) and not passed}

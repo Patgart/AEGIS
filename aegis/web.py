@@ -505,12 +505,12 @@ def create_app(data_dir=None, secrets_dir=None) -> FastAPI:
         since = now() - 30 * 86400
         with store.db() as db:
             mailboxes = db.execute("SELECT * FROM mailboxes ORDER BY name").fetchall()
-            domains = db.execute(
+            domains = [dict(r) for r in db.execute(
                 "SELECT d.*, count(DISTINCT r.id) AS reports, coalesce(sum(x.count),0) AS mails, "
                 "coalesce(sum(CASE WHEN x.dkim_aligned OR x.spf_aligned THEN x.count END),0) AS passed, "
                 "(SELECT max(end) FROM reports WHERE domain=d.name) AS latest "
                 "FROM domains d LEFT JOIN reports r ON r.domain=d.name AND r.end>=? "
-                "LEFT JOIN records x ON x.report=r.id GROUP BY d.name ORDER BY d.name", (since,)).fetchall()
+                "LEFT JOIN records x ON x.report=r.id GROUP BY d.name ORDER BY d.name", (since,))]
             unclaimed = db.execute(
                 "SELECT domain, count(*) AS n, min(received) AS first, max(received) AS last "
                 "FROM messages WHERE status='unclaimed' GROUP BY domain ORDER BY n DESC LIMIT 200").fetchall()
@@ -518,10 +518,14 @@ def create_app(data_dir=None, secrets_dir=None) -> FastAPI:
             # With max(), SQLite takes the other columns from the same row.
             changed = {r["domain"]: dict(r) for r in db.execute("SELECT domain, max(at) AS at, outcome FROM dns_changes GROUP BY domain")}
             findings = db.execute(f"SELECT * FROM findings WHERE severity IN ('critical','high') ORDER BY {ORDER}").fetchall()
+            back = senders.returned(db)
             mine = claims.allowed(db, me)
             waiting = db.execute("SELECT c.*, u.name AS person FROM claims c JOIN users u ON u.id=c.user_id "
                                  "WHERE c.proven_at IS NULL AND (? OR c.user_id=?) ORDER BY c.created_at",
                                  (mine is None, me["id"])).fetchall()
+        for d in domains:
+            again = back.get(d["name"], (0, 0))
+            d["mails"], d["passed"] = d["mails"] - again[0], d["passed"] - again[1]
         system = alerts.system_items(store)
         lost = any(i["key"].startswith("mailbox-lost") for i in system)
         if mine is not None:
@@ -835,9 +839,28 @@ def create_app(data_dir=None, secrets_dir=None) -> FastAPI:
         with store.db() as db:
             findings = db.execute(f"SELECT * FROM findings WHERE domain=? ORDER BY {ORDER}", (name,)).fetchall()
             found = known_senders(db, name, current)
-            step = senders.advice(db, name, current, found) if current and current["checked_at"] else None
+            step = senders.advice(db, name, current, found, row["use"]) if current and current["checked_at"] else None
+            again = senders.returned(db, name).get(name, (0, 0))
         return domain_page(request, row, "overview", current, findings=findings, step=step, ask=sum(g["ask"] for g in found),
-                           mails=sum(g["mails"] for g in found), passed=sum(g["passed"] for g in found))
+                           mails=sum(g["mails"] for g in found) - again[0], passed=sum(g["passed"] for g in found) - again[1],
+                           again=again[0], uses=senders.USES)
+
+    @app.post("/domains/{name}/use")
+    def save_use(name: str, use: Annotated[str, Form()], me=Depends(user)):
+        domain(name, me)
+        if use not in senders.USES:
+            raise HTTPException(400, "This choice does not exist.")
+        with store.db() as db:
+            db.execute("UPDATE domains SET use=? WHERE name=?", (use, name))
+        return go(f"/domains/{name}#policy")
+
+    @app.post("/domains/{name}/changes")
+    def note_change(name: str, change: Annotated[int, Form()], note: Annotated[str, Form()] = "", me=Depends(user)):
+        domain(name, me)
+        note = " ".join(note.split())[:500]
+        with store.db() as db:
+            db.execute("UPDATE dns_changes SET note=?, note_by=? WHERE id=? AND domain=?", (note, me["name"] if note else "", change, name))
+        return go(f"/domains/{name}/dns#changes")
 
     @app.get("/domains/{name}/senders")
     def show_senders(request: Request, name: str, me=Depends(user)):
@@ -882,17 +905,24 @@ def create_app(data_dir=None, secrets_dir=None) -> FastAPI:
                            points=explain.points(current, findings, records))
 
     @app.get("/domains/{name}/reports")
-    def show_reports(request: Request, name: str, me=Depends(user)):
-        row = domain(name, me)
+    def show_reports(request: Request, name: str, reporter: str = "", ip: str = "", failing: str = "", me=Depends(user)):
+        row, ip, error = domain(name, me), ip.strip(), ""
+        try:
+            address = str(ipaddress.ip_address(ip)) if ip else None
+        except ValueError:
+            address, error = None, "Enter one complete IP address, for example 192.0.2.10."
         with store.db() as db:
             reports = db.execute(
-                "SELECT r.*, sum(x.count) AS mails, "
+                "SELECT r.*, sum(x.count) AS mails, count(*) OVER () AS found, "
                 "sum(CASE WHEN x.dkim_aligned OR x.spf_aligned THEN x.count ELSE 0 END) AS passed "
-                "FROM reports r LEFT JOIN records x ON x.report=r.id WHERE r.domain=? "
-                "GROUP BY r.id ORDER BY r.end DESC LIMIT 50", (name,)).fetchall()
+                "FROM reports r LEFT JOIN records x ON x.report=r.id AND (:ip IS NULL OR x.ip=:ip) WHERE r.domain=:name "
+                "AND (:org='' OR r.org=:org) GROUP BY r.id HAVING (:ip IS NULL OR mails) AND (NOT :failing OR mails>passed) "
+                "ORDER BY r.end DESC LIMIT 50", {"name": name, "org": reporter, "ip": address, "failing": bool(failing)}).fetchall()
+            orgs = [r[0] for r in db.execute("SELECT DISTINCT org FROM reports WHERE domain=? ORDER BY lower(org)", (name,))]
             total = db.execute("SELECT count(*) AS n, min(begin) AS first FROM reports WHERE domain=?", (name,)).fetchone()
             graph = chart.daily(db, name, now())
-        return domain_page(request, row, "reports", domain_state(name), reports=reports, total=total, chart=graph)
+        return domain_page(request, row, "reports", domain_state(name), reports=reports, total=total, chart=graph, orgs=orgs, error=error,
+                           chosen={"reporter": reporter, "ip": ip, "failing": failing})
 
     @app.get("/domains/{name}/manage")
     def manage_domain(request: Request, name: str, me=Depends(user)):

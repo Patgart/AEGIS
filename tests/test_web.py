@@ -211,6 +211,29 @@ def test_senders_as_a_file(admin):
     assert "8.8.8.0/24,Google LLC (United States),,4,4,0,0,4,1,8.8.8.8" in r.text and "\n'=1+1," in r.text
 
 
+def test_use_comments_and_report_search(admin):
+    store, now = admin.app_.state.store, web.now()
+    sync.add_domain(store, "example.com")
+    with store.db() as db:
+        for org, ip, ok in (("Alpha", "8.8.8.8", True), ("Beta", "9.9.9.9", False)):
+            sync.save_report(db, None, "example.com", {
+                "policy_domain": "example.com", "org": org, "report_id": org, "begin": now - 9, "end": now, "policy": {"p": "none"}, "records": [
+                    {"ip": ip, "count": 4, "disposition": None, "dkim_aligned": ok, "spf_aligned": False, "header_from": None, "dkim": [], "spf": []}]})
+        db.execute("INSERT INTO dns_changes (domain, kind, name, old, new, at) VALUES ('example.com','SPF','example.com','[]','[]',?)", (now,))
+    page = "/domains/example.com/reports"
+    for query, shown in (("", "2 of 2"), ("?reporter=Alpha", "1 of 2"), ("?failing=yes", "1 of 2"), ("?ip=9.9.9.9", "1 of 2")):
+        assert f"{shown} reports" in admin.get(page + query).text, query
+    assert "No report matches" in admin.get(page + "?reporter=Alpha&failing=yes").text
+    assert "Enter one complete IP address" in admin.get(page + "?ip=9.9").text
+    admin.post("/domains/example.com/check")
+    wait_for(admin, "/domains/example.com/dns", "Changes seen")
+    r = admin.post("/domains/example.com/changes", data={"change": 1, "note": "<b>New</b> provider"})
+    assert "&lt;b&gt;New&lt;/b&gt; provider" in r.text and "Change comment" in r.text
+    assert admin.post("/domains/example.com/use", data={"use": "x"}).status_code == 400
+    assert admin.post("/domains/example.com/use", data={"use": "people"}).status_code == 200
+    assert "4 of 8 mails fail" in admin.get("/").text
+
+
 def test_alert_settings(admin, monkeypatch):
     sent = []
     monkeypatch.setattr(web.alerts, "send", lambda c, to, *_: sent.append((c["password"], to)))

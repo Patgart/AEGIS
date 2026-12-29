@@ -2,7 +2,7 @@
 
 AEGIS is a self-hosted DMARC and DNS security monitor.
 
-**Version 0.13.0 is a test version.** It reads DMARC reports from existing mailboxes without changing them, checks the DNS of your domains every hour and shows what to fix. It compares the reports for 14 days after each change and can send alerts by email, also when a working sender starts to fail or a new sender fails. It shows the way of your mail over the sending networks to the receivers, explains each finding, lets you sort the senders and tells you when a stricter DMARC policy is safe. Other people can add their own domains after they prove control of them.
+**Version 0.14.0 is a test version.** It reads DMARC reports from existing mailboxes without changing them, checks the DNS of your domains every hour and shows what to fix. It compares the reports for 14 days after each change and can send alerts by email, also when a working sender starts to fail or a new sender fails. It shows the way of your mail over the sending networks to the receivers, explains each finding, lets you sort the senders and tells you when a stricter DMARC policy is safe. Other people can add their own domains after they prove control of them.
 
 ## Start
 
@@ -74,7 +74,17 @@ The page of a domain shows the next step for its policy and what is still missin
 
 Anybody can send forged reports to a public report address. AEGIS therefore calls no policy ready until an administrator has confirmed on the page of the mailbox that its reporters look right.
 
-The waiting times and the warning about mailing lists follow RFC 9989. For domains whose people write to mailing lists, quarantine is a good final policy.
+Tell AEGIS on the same page what the domain is used for, because this decides the goal:
+
+| Use | Goal |
+| --- | --- |
+| People write mail with it | quarantine, because with reject their mail to mailing lists could be lost |
+| Only systems send with it | reject, once every sender signs with DKIM |
+| It never sends mail | reject, without a waiting time |
+
+If a domain does several of these, choose people, and give large systems a subdomain of their own. The goals and the waiting times follow RFC 9989.
+
+If a security service checks your mail and hands it back to Microsoft 365, Microsoft reports the same mail again. AEGIS leaves this second report out of the pass rate.
 
 ## Try a change
 

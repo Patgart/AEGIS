@@ -7,3 +7,4 @@
 {% endmacro %}
 {% macro pct(part, all) %}{% if all %}{{ "%.1f"|format(100 * part / all) }} %{% else %}no data{% endif %}{% endmacro %}
 {% macro outcome(o) %}{% if o %}{{ {"watching": "watching, day %d of 14"|format(o.day), "harm": "results got worse", "ok": "no harm seen in 14 days", "no-data": "too few reports to tell", "replaced": "replaced by a later change"}[o.state] }}{% endif %}{% endmacro %}
+{% macro bar(part, all) %}{% set w = 100 * part / all %}<svg class="bar" viewBox="0 0 100 6" preserveAspectRatio="none" aria-hidden="true">{% if part %}<rect class="pass" width="{{ "%.1f"|format(w if part == all else [w - 1, 1]|max) }}" height="6"/>{% endif %}{% if part < all %}{% set x = [w + 1, 97]|min if part else 0 %}<rect class="fail" x="{{ "%.1f"|format(x) }}" width="{{ "%.1f"|format(100 - x) }}" height="6"/>{% endif %}</svg>{% endmacro %}

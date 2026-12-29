@@ -40,7 +40,7 @@ def site(store):
     connect_mailbox(store)
 
     class Site:
-        dns, monitor = server, Monitor(store, server.client)
+        dns, monitor, use = server, Monitor(store, server.client), ""
 
         def look(self):
             while senders.look_up(store, server.client):
@@ -49,7 +49,7 @@ def site(store):
             with store.db() as db:
                 current = state(db.execute("SELECT * FROM domain_state").fetchone())
                 found = senders.groups(db, D, current["facts"]["in_spf"])
-                step = senders.advice(db, D, current, found)
+                step = senders.advice(db, D, current, found, self.use)
             return {g["sender"]: g for g in found}, step
 
         def decide(self, sender, decision):
@@ -133,6 +133,10 @@ def test_from_quarantine_onwards(store, site):
     site.dns.records[name, "TXT"] = [f'"v=DMARC1; p=quarantine; rua=mailto:dmarc@{D}"']
     report(store, "8.8.1.7", 100, days=range(20, 60))
     report(store, "8.8.1.8", 100, policy="quarantine", days=range(1, 19))
+    assert site.look()[1]["state"] == "choose"
+    site.use = "people"
+    assert site.look()[1]["state"] == "done"
+    site.use = "systems"
     step = site.look()[1]
     assert step["target"] == "reject" and step["state"] == "wait" and step["age"] == 18, step
     site.dns.records[name, "TXT"] = [f'"v=DMARC1; p=reject; t=y; rua=mailto:dmarc@{D}"']
@@ -140,6 +144,62 @@ def test_from_quarantine_onwards(store, site):
     assert step["target"] == "reject" and "t=y" not in step["record"]
     site.dns.records[name, "TXT"] = [f'"v=DMARC1; p=reject; rua=mailto:dmarc@{D}"']
     assert site.look()[1]["state"] == "done"
+
+
+def test_reject_needs_signatures(store, site):
+    site.dns.records["_dmarc." + D, "TXT"] = [f'"v=DMARC1; p=quarantine; rua=mailto:dmarc@{D}"']
+    report(store, "8.8.1.7", 100, policy="quarantine", days=range(1, 40))
+    site.use = "systems"
+    with store.db() as db:
+        db.execute("UPDATE records SET dkim_aligned=1, spf_aligned=1")
+    assert site.look()[1]["state"] == "ready"
+    with store.db() as db:
+        db.execute("UPDATE records SET dkim_aligned=0")
+    step = site.look()[1]
+    assert step["state"] == "wait" and "mailer.net sign with DKIM" in step["todo"][0], step
+
+
+def test_domain_that_never_sends(store, site):
+    site.use = "none"
+    step = site.look()[1]
+    assert step["state"] == "ready" and "p=reject" in step["record"] and not step["seen"]
+    report(store, "8.8.5.5", 40, ok=False)
+    assert site.look()[1]["state"] == "ready"
+    report(store, "8.8.1.7", 100)
+    step = site.look()[1]
+    assert step["state"] == "wait" and "mailer.net" in step["todo"][0]
+
+
+def test_mail_handed_back_is_not_counted_twice(store, site):
+    through_spf(store, "9.9.9.9", 1000, envelope_to=D)
+    through_spf(store, "8.8.1.7", 1000, envelope_to=D)
+    site.look()
+
+    def returned():
+        with store.db() as db:
+            assert senders.returned(db) == senders.returned(db, D)
+            return senders.returned(db, D).get(D)
+    assert returned() is None
+    site.decide("9.9.9.0/24", "gateway")
+    mails = returned()
+    assert mails[0] == mails[1] == site.look()[0]["9.9.9.0/24"]["home"]
+    through_spf(store, "9.9.9.9", 200, org="google.com")
+    assert returned() == mails, "outside receivers report each mail once"
+
+
+def test_unused_spf_entries(store, site):
+    site.dns.records[D, "TXT"] = ['"v=spf1 include:used.net include:old.net include:dead.net -all"']
+    site.dns.records["used.net", "TXT"] = ['"v=spf1 ip4:8.8.1.0/24 -all"']
+    site.dns.records["old.net", "TXT"] = ['"v=spf1 ip4:7.7.7.0/24 -all"']
+    site.dns.records["dead.net", "FAIL"] = [""]
+    through_spf(store, "8.8.1.7", 100)
+
+    def unused():
+        with store.db() as db:
+            return senders.unused_includes(db, site.dns.client(), D, site.dns.records[D, "TXT"][0].strip('"'))
+    assert unused() == [], "too short a time"
+    report(store, "8.8.1.7", 1, days=[45])
+    assert unused() == ["old.net"]
 
 
 def test_placeholder_is_no_dkim_key():

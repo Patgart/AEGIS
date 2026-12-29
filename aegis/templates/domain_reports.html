@@ -16,14 +16,21 @@
 {% for t in chart.table %}<tr><td>{{ t.day }}</td><td class="num">{{ "{:,}".format(t.mails) }}</td><td class="num">{{ "{:,}".format(t.failed) }}</td></tr>{% endfor %}</tbody></table></div></details>
 {% endif %}
 
-<h2>Reports</h2>
+<h2 id="reports">Reports</h2>
+{% if total.n %}
+<form class="inline filters" action="#reports">
+<label>From <select name="reporter"><option value="">Everybody</option>{% for o in orgs %}<option{% if o == chosen.reporter %} selected{% endif %}>{{ o }}</option>{% endfor %}</select></label>
+<label>Sending address <input name="ip" value="{{ chosen.ip }}" placeholder="192.0.2.10" autocomplete="off" spellcheck="false"></label>
+<label class="check"><input type="checkbox" name="failing" value="yes"{% if chosen.failing %} checked{% endif %}> With failed mail</label>
+<button class="quiet">Show</button>{% if chosen.reporter or chosen.ip or chosen.failing %} <a href="/domains/{{ d.name }}/reports#reports">Show all</a>{% endif %}</form>
+{% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+<p>{% if reports %}{{ "{:,}".format(reports[0].found) }} of {{ "{:,}".format(total.n) }} reports.{% if reports[0].found > 50 %} The latest 50 are shown.{% endif %}{% if chosen.ip and not error %} The numbers count only mail from this address.{% endif %}{% else %}No report matches.{% endif %} The oldest report starts on {{ total.first|day }}.</p>
 {% if reports %}
-<p>{{ total.n }} reports, the oldest starts on {{ total.first|day }}.{% if total.n > 50 %} The latest 50 are shown.{% endif %}</p>
 <div class="scroll"><table>
 <thead><tr><th>Period</th><th>From</th><th>For</th><th>Policy</th><th class="num">Mails</th><th class="num">Pass DMARC</th></tr></thead>
 <tbody>{% for r in reports %}
 <tr><td>{{ r.begin|day }} to {{ r.end|day }}</td><td>{{ r.org }}</td><td>{{ r.policy_domain }}</td><td>{{ (r.policy|loads).p }}</td><td class="num">{{ "{:,}".format(r.mails or 0) }}</td><td class="num">{{ pct(r.passed, r.mails) }}</td></tr>
-{% endfor %}</tbody></table></div>
+{% endfor %}</tbody></table></div>{% endif %}
 {% else %}<p>No reports yet. After adding a domain, AEGIS reads the connected mailboxes again.</p>{% endif %}
 
 {% endblock %}
