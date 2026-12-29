@@ -156,6 +156,11 @@ def _dmarc(r, dns, domain, reports):
         text = "Nothing asks receivers to stop forged mail, and no reports are sent."
         if lookalike:
             text = f"There is a record, but it does not begin with v=DMARC1: {lookalike[0][:200]}"
+        if reports.use == "none" and not reports.sends:
+            return r.add("dmarc-missing", "forgery", "high", "There is no valid DMARC record", text,
+                         "Publish this record. The domain never sends mail, so receivers can refuse everything in its name. If a subdomain sends mail, "
+                         "give that subdomain a record of its own first." + (extra := _second(dns, domain, address))[0],
+                         f'_dmarc.{domain}. TXT "v=DMARC1; p=reject; rua=mailto:{address}"{extra[1]}')
         return r.add("dmarc-missing", "forgery", "high", "There is no valid DMARC record", text,
                      "Publish this record. It changes no delivery and only requests reports." + (extra := _second(dns, domain, address))[0],
                      f'_dmarc.{domain}. TXT "v=DMARC1; p=none; rua=mailto:{address}"{extra[1]}')
@@ -306,9 +311,11 @@ def _spf(r, dns, domain, reports):
                 fix = "Publish a record that lists the servers and services that send for you. Each service tells you which entry it needs."
             elif reports.use == "none":
                 fix, record = "Publish this record. It says that no server may send for this domain.", f'{domain}. TXT "v=spf1 -all"'
+            elif reports.use:
+                fix = "Publish a record that lists the servers and services that send for you. Each service tells you which entry it needs."
             else:
-                fix = ("If the domain sends mail, publish a record that lists the servers and services that send for you. If it never does, choose "
-                       "that on the page of the domain. AEGIS then shows the record to publish.")
+                fix = ("If the domain sends mail, publish a record that lists the servers and services that send for you. If it never does, say so "
+                       "on the page of the domain. AEGIS then shows the record to publish.")
             r.add("spf-missing", "mail", "medium", "There is no SPF record", text, fix, record)
         return None
     tree = spf.tree(dns, domain, text)

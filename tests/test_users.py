@@ -238,3 +238,23 @@ def test_totals_count_only_domains_one_may_see(site):
     site.prove(anna, "one.com")
     page = anna.get("/").text
     assert "one.com" in page and "two.com" not in page and "of 8 mails" not in page
+
+
+def test_use_can_be_set_without_dmarc_and_spf(site):
+    """The choice was hidden without a DMARC record, although the finding about SPF asks for it."""
+    for name in (("one.com", "TXT"), ("_dmarc.one.com", "TXT")):
+        site.dns.records.pop(name)
+    site.admin.post("/domains", data={"name": "one.com"})
+
+    def wait(words):
+        for _ in range(100):
+            if words in (text := site.admin.get("/domains/one.com").text):
+                return text
+            time.sleep(0.1)
+        raise AssertionError(text)
+    text = wait("There is no SPF record")
+    assert 'id="use"' in text and 'href="#use"' in text and "Suggestion" in text and "Confirm" in text
+    assert "v=spf1 -all" not in text and "p=reject" not in text, "nothing that blocks mail before somebody confirms"
+    site.admin.post("/domains/one.com/use", data={"use": "none"})
+    text = wait("v=spf1 -all")
+    assert "p=reject" in text and "Suggestion" not in text and 'id="use"' in text

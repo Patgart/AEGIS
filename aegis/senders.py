@@ -476,6 +476,12 @@ def goal(domain, use, dmarc) -> str:
     return "reached" if order.index(policy) >= order.index(aim) and not testing else aim
 
 
+def looks_unused(state, senders) -> bool:
+    """Nothing points to mail from this domain. Without reports that is no proof, so a person has to confirm it."""
+    return not state["facts"].get("dkim") and not any(
+        g["passed"] or g["pending"] or g["decision"] == "own" or not g["decision"] and g["guess"] != "foreign" for g in senders)
+
+
 def advice(db, domain, state, senders, use="") -> dict | None:
     """What to do with the policy next, what is still missing, and what the step would have done to the last 30 days."""
     dmarc = (state or {}).get("facts", {}).get("dmarc")
