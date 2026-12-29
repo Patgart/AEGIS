@@ -600,7 +600,7 @@ def create_app(data_dir=None, secrets_dir=None) -> FastAPI:
             states = {r["domain"]: state(r) for r in db.execute("SELECT * FROM domain_state")}
             # With max(), SQLite takes the other columns from the same row.
             changed = {r["domain"]: dict(r) for r in db.execute("SELECT domain, max(at) AS at, outcome FROM dns_changes GROUP BY domain")}
-            findings = db.execute(f"SELECT * FROM findings ORDER BY {ORDER}").fetchall()
+            findings = db.execute(f"SELECT * FROM findings WHERE domain IN (SELECT name FROM domains) ORDER BY {ORDER}").fetchall()
             back = senders.returned(db)
             mine = claims.allowed(db, me)
             waiting = db.execute("SELECT c.*, u.name AS person FROM claims c JOIN users u ON u.id=c.user_id "

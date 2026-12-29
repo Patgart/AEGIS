@@ -115,6 +115,12 @@ def test_domain(admin):
     assert name not in admin.get("/").text
 
 
+def test_leftovers_of_a_removed_domain_are_not_shown(admin):
+    with admin.app_.state.store.db() as db:
+        db.execute("INSERT INTO findings VALUES ('gone.example.com','spf-all','forgery','critical','t','t','f','',1,1)")
+    assert "gone.example.com" not in admin.get("/").text
+
+
 def test_old_results_are_not_shown_as_good(admin):
     store, name = admin.app_.state.store, "xn--bcher-kva.example.com"
     admin.post("/domains", data={"name": name})

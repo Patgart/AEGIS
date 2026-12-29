@@ -196,8 +196,9 @@ class Monitor:
                 if "spf" in result.facts:
                     result.facts["spf"]["unused"] = senders.unused_includes(db, dns, domain, spf.lookup(dns, domain)[0])
         with self.store.db() as db:
+            # Writing first takes the lock, so nobody can remove the domain between this look and the results below.
+            db.execute("DELETE FROM domain_state WHERE domain=? AND domain NOT IN (SELECT name FROM domains)", (domain,))
             if not db.execute("SELECT 1 FROM domains WHERE name=?", (domain,)).fetchone():
-                db.execute("DELETE FROM domain_state WHERE domain=?", (domain,))
                 return
             pending = False if result.internal else self._remember(db, domain, result.records, started)
             self._explain(db, domain, result)
