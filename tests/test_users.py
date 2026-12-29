@@ -72,7 +72,7 @@ def test_invitation_works_once(site):
 def test_users_cannot_open_administrator_pages(site):
     anna = site.person("anna")
     site.admin.post("/domains", data={"name": "one.com"})
-    allowed = {"/", "/account", "/account/password", "/account/alerts", "/account/code", "/account/code/confirm", "/account/code/off", "/login/code", "/domains", "/logout", "/claims/{name}",
+    allowed = {"/", "/account", "/account/password", "/account/alerts", "/account/weekly", "/account/code", "/account/code/confirm", "/account/code/off", "/login/code", "/domains", "/logout", "/claims/{name}",
                "/claims/{name}/check", "/claims/{name}/remove", "/login", "/setup", "/healthz", "/join/{token}", "/static"}
     tried = 0
     for route in site.admin.app.routes:

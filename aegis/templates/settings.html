@@ -36,4 +36,25 @@
 <div class="inline"><button>Send a test message and save</button>{% if alerts_on %}<button class="quiet" form="alerts-off">Turn alerts off</button>{% endif %}</div>
 </form>
 {% if alerts_on %}<form id="alerts-off" method="post" action="/settings/alerts/off"></form>{% endif %}
+<h2 id="weekly">Weekly status mail</h2>
+{{ result("weekly") }}
+<p>One mail a week about your domains: the pass rate, open problems, DNS changes and the next step for the DMARC policy. It goes to the address for alerts{% if smtp.recipient %}, {{ smtp.recipient }}{% endif %}. Other people turn on their own under Account.{% if not alerts_on %} AEGIS cannot send yet, because no mail server is set above.{% endif %}</p>
+<form method="post" action="/settings/weekly#weekly">
+<label class="check"><input type="checkbox" name="on" value="yes" {% if weekly.on %}checked{% endif %}> Send it to the address for alerts</label>
+<label>Day <select name="day">{% for d in days %}<option value="{{ loop.index0 }}"{% if loop.index0 == weekly.day %} selected{% endif %}>{{ d }}</option>{% endfor %}</select><small>Sent at 06:00 UTC.</small></label>
+<div class="inline"><button>Save</button>{% if alerts_on %}<button class="quiet" form="weekly-now">Send one now</button>{% endif %}</div>
+</form>
+{% if alerts_on %}<form id="weekly-now" method="post" action="/settings/weekly/send#weekly"></form>{% endif %}
+<h2 id="backup">Backup and export</h2>
+{{ result("backup") }}
+<h3>Daily backup</h3>
+{% if not folder %}<p><span class="tag info">Off</span> No folder is connected. Open the line for backups in your compose.yaml, as the README describes. AEGIS then writes a backup every day and keeps the last seven.</p>
+{% elif copy.error %}<p><span class="tag bad">Failed</span> {{ copy.error }}. AEGIS tries again every hour. {% if copy.done %}The last good backup is from {{ copy.done|time }}.{% else %}There is no good backup yet.{% endif %}</p>
+{% elif copy.done %}<p><span class="tag good">On</span> The last backup is {{ copy.name }} from {{ copy.done|time }}, {{ "%.1f"|format(copy.size / 1048576) }} MB. AEGIS keeps the last seven.</p>
+{% else %}<p><span class="tag info">On</span> The first backup starts within a minute.</p>{% endif %}
+<h3>Download a backup</h3>
+<p>The file contains all reports and settings, the stored mailbox credentials and the keys to decrypt them. <strong>Keep it as safe as a password.</strong> The README describes how to restore it.</p>
+<form method="post" action="/settings/backup#backup"><label>Your current password <input name="password" type="password" required autocomplete="current-password"></label><button class="quiet">Download the backup</button></form>
+<h3>Export the report data</h3>
+<p><a href="/settings/reports.csv">All report rows as CSV</a>, for a spreadsheet or another tool. It contains no credentials and cannot be restored.</p>
 {% endblock %}

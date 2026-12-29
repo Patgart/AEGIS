@@ -9,6 +9,7 @@ import logging
 import os
 import re
 import secrets
+import tempfile
 import threading
 import time
 from contextlib import asynccontextmanager
@@ -20,19 +21,20 @@ from urllib.parse import urlsplit
 from argon2 import PasswordHasher
 from argon2.exceptions import Argon2Error, InvalidHashError
 from fastapi import Depends, FastAPI, Form, HTTPException, Request
-from fastapi.responses import PlainTextResponse, RedirectResponse, Response
+from fastapi.responses import PlainTextResponse, RedirectResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from itsdangerous import BadSignature, URLSafeTimedSerializer
 from starlette.middleware.sessions import SessionMiddleware
 
-from . import __version__, alerts, chart, checks, claims, codes, compare, explain, flow, origin, senders, sync, trial, watch
+from . import __version__, alerts, backups, chart, checks, claims, codes, compare, explain, flow, origin, senders, sync, trial, watch, weekly
 from .connectors import connect
 from .connectors.base import StepError
 from .connectors.graph import new_certificate
 from .dnsclient import clean_domain
 from .monitor import Monitor, valid_extra
-from .store import CHOSEN, Store, now
+from .status import ORDER, state
+from .store import CHOSEN, TRUSTED, Store, now
 
 log = logging.getLogger("aegis")
 HERE = Path(__file__).parent
@@ -93,20 +95,6 @@ templates.env.filters.update(time=_time, day=lambda v: _time(v, "%Y-%m-%d"), ago
 templates.env.globals.update(kinds=KINDS, marked=compare.marked, version=__version__)
 
 
-ORDER = "CASE severity WHEN 'critical' THEN 0 WHEN 'high' THEN 1 ELSE 2 END, since DESC, domain, key"
-STALE = 3 * 3600
-
-
-def state(row) -> dict:
-    """The stored result of the last check. Old results count as unknown, never as good."""
-    result = json.loads(row["result"] or "null") or {"areas": {}, "facts": {}, "internal": False}
-    if row["checked_at"] and row["checked_at"] < now() - STALE:
-        for area in result["areas"].values():
-            if area["state"] == "ok":
-                area.update(state="unknown", text="Not checked recently")
-    return {**result, "checked_at": row["checked_at"]}
-
-
 def families(domains) -> list[dict]:
     """The domains with each subdomain below its main domain. A main domain that is not in the list gets a line of its own for two or more."""
     groups = {}
@@ -120,6 +108,11 @@ def families(domains) -> list[dict]:
             rows.append({"name": main, "missing": True})
         rows += [{**d, "below": d["name"] != main and len(members) > 1} for d in members]
     return rows
+
+
+def cell(value):
+    """A spreadsheet would run a text that starts like a formula."""
+    return "'" + value if isinstance(value, str) and value.startswith(("=", "+", "-", "@", "\t", "\r")) else value
 
 
 class NeedLogin(Exception):
@@ -457,7 +450,7 @@ def create_app(data_dir=None, secrets_dir=None) -> FastAPI:
         return second_step(request, row)
 
     def account_page(request, status=200, **values):
-        return page(request, "account.html", status, smtp_on=bool(alerts.settings(store)), **values)
+        return page(request, "account.html", status, smtp_on=bool(alerts.settings(store)), day=weekly.DAYS[weekly.settings(store)["day"]], **values)
 
     @app.get("/account", dependencies=signed_in)
     def account(request: Request):
@@ -535,6 +528,14 @@ def create_app(data_dir=None, secrets_dir=None) -> FastAPI:
         with store.db() as db:
             db.execute("UPDATE users SET alerts=? WHERE id=?", (int(on == "yes" and bool(me["email"])), me["id"]))
         tell(request, "Email alerts for you are on." if on == "yes" and me["email"] else "Email alerts for you are off.")
+        return go("/account")
+
+    @app.post("/account/weekly")
+    def my_weekly(request: Request, on: Annotated[str, Form()] = "", me=Depends(user)):
+        wanted = on == "yes" and bool(me["email"])
+        with store.db() as db:
+            db.execute("UPDATE users SET weekly=? WHERE id=?", (int(wanted), me["id"]))
+        tell(request, f"The weekly status mail for you is {'on' if wanted else 'off'}.")
         return go("/account")
 
     @app.post("/logout", dependencies=signed_in)
@@ -1026,16 +1027,12 @@ def create_app(data_dir=None, secrets_dir=None) -> FastAPI:
         with store.db() as db:
             found = known_senders(db, name, domain_state(name))
 
-        def safe(value):
-            """A spreadsheet would run a text that starts like a formula."""
-            return "'" + value if isinstance(value, str) and value.startswith(("=", "+", "-", "@", "\t", "\r")) else value
-
         text = io.StringIO()
         table = csv.writer(text)
         table.writerow(["Sender", "Networks", "Role", "Mails", "Pass DMARC", "Fail DMARC", "SPF aligned", "DKIM aligned", "Addresses", "Largest addresses"])
         for g in sorted(found, key=lambda g: -g["mails"]):
             role = senders.DECISIONS["gateway"] if g["gateway"] else senders.DECISIONS.get(g["decision"], "Not decided" if g["ask"] else "")
-            table.writerow(map(safe, [g["sender"], "; ".join(g["networks"]), role, g["mails"], g["passed"], g["failed"], g["spf"], g["dkim"],
+            table.writerow(map(cell, [g["sender"], "; ".join(g["networks"]), role, g["mails"], g["passed"], g["failed"], g["spf"], g["dkim"],
                                       g["count"], " ".join(g["ips"])]))
         return Response("\ufeff" + text.getvalue(), media_type="text/csv; charset=utf-8",
                         headers={"Content-Disposition": f'attachment; filename="aegis-senders-{name}.csv"'})
@@ -1253,7 +1250,8 @@ def create_app(data_dir=None, secrets_dir=None) -> FastAPI:
         smtp = alerts.settings(store) or {"port": "587", "security": "starttls"}
         values = {"servers": " ".join(json.loads(store.setting("dns_servers", "[]"))), "smtp": smtp,
                   "alerts_on": bool(alerts.settings(store)), "alert_error": json.loads(store.setting("alert_error") or "null"),
-                  "look": store.setting("version_check") != "off", "version_seen": json.loads(store.setting("version_seen", "{}")), **values}
+                  "look": store.setting("version_check") != "off", "version_seen": json.loads(store.setting("version_seen", "{}")),
+                  "weekly": weekly.settings(store), "days": weekly.DAYS, "folder": backups.folder(), "copy": backups.state(store), **values}
         values["smtp"] = {k: v for k, v in values["smtp"].items() if k != "password"}
         return page(request, "settings.html", status, **values)
 
@@ -1311,6 +1309,85 @@ def create_app(data_dir=None, secrets_dir=None) -> FastAPI:
             db.execute("DELETE FROM alerts_sent")
         tell(request, "Email alerts are off.", "alerts")
         return go("/settings#alerts")
+
+    @app.post("/settings/weekly", dependencies=admin_only)
+    def save_weekly(request: Request, day: Annotated[int, Form()], on: Annotated[str, Form()] = ""):
+        if day not in range(7):
+            raise HTTPException(400, "This choice does not exist.")
+        store.set_setting("weekly", json.dumps({"on": on == "yes", "day": day}))
+        tell(request, "The setting is saved.", "weekly")
+        return go("/settings#weekly")
+
+    @app.post("/settings/weekly/send", dependencies=admin_only)
+    def send_weekly(request: Request):
+        config = alerts.settings(store)
+        if not config:
+            return settings_page(request, 400, failed="weekly", error="Enter the mail server under Email alerts first.")
+        with store.db() as db:
+            message = weekly.compose(db, None, config.get("url", ""))
+        if message is None:
+            return settings_page(request, 400, failed="weekly", error="Add a domain first.")
+        try:
+            alerts.send(config, config["recipient"], *message)
+        except StepError as e:
+            return settings_page(request, 400, failed="weekly", error=e.advice, detail=e.detail)
+        tell(request, f"The mail went to {config['recipient']}.", "weekly")
+        return go("/settings#weekly")
+
+    copying = threading.Lock()
+
+    @app.post("/settings/backup")
+    def download_backup(request: Request, password: Annotated[str, Form()], me=Depends(admin)):
+        """Everything, with the keys. A session that somebody left open is not enough to take it."""
+        if error := password_error(me, password):
+            return settings_page(request, 400, failed="backup", error=error)
+        if not copying.acquire(blocking=False):
+            return settings_page(request, 429, failed="backup", error="Another backup is being made. Wait a moment.")
+        out = tempfile.TemporaryFile(dir=store.data_dir)  # it has no name, so nothing stays behind
+        try:
+            backups.write(store.data_dir, store.secrets_dir, out)
+        except OSError as e:
+            out.close()
+            return settings_page(request, 500, failed="backup", error="The backup could not be written.", detail=e.strerror or "")
+        finally:
+            copying.release()
+        size = out.tell()
+        out.seek(0)
+
+        def parts():
+            with out:
+                while part := out.read(1 << 20):
+                    yield part
+
+        return StreamingResponse(parts(), media_type="application/x-tar", headers={
+            "Content-Length": str(size), "Content-Disposition": f'attachment; filename="aegis-{_time(now(), "%Y-%m-%d")}.tar"'})
+
+    @app.get("/settings/reports.csv", dependencies=admin_only)
+    def download_reports():
+        head = ("Domain", "Policy domain", "Reporter", "Report ID", "Begin (UTC)", "End (UTC)", "Policy", "Trusted", "Address", "Mails", "From domain",
+                "SPF aligned", "DKIM aligned", "Handling")
+
+        def lines():
+            text = io.StringIO()
+            table = csv.writer(text)
+            text.write("\ufeff")
+            table.writerow(head)
+            with store.db() as db:
+                for n, r in enumerate(db.execute(
+                        f"SELECT r.*, {TRUSTED} AS trusted, x.ip, x.count, x.header_from, x.spf_aligned, x.dkim_aligned, x.disposition "
+                        "FROM reports r JOIN records x ON x.report=r.id ORDER BY r.domain, r.end, r.id"), 1):
+                    table.writerow(map(cell, (
+                        r["domain"], r["policy_domain"], r["org"], r["report_id"], _time(r["begin"], "%Y-%m-%d %H:%M"), _time(r["end"], "%Y-%m-%d %H:%M"),
+                        json.loads(r["policy"]).get("p"), "yes" if r["trusted"] else "no", r["ip"], r["count"], r["header_from"],
+                        "yes" if r["spf_aligned"] else "no", "yes" if r["dkim_aligned"] else "no", r["disposition"])))
+                    if n % 1000 == 0:
+                        yield text.getvalue()
+                        text.seek(0)
+                        text.truncate()
+            yield text.getvalue()
+
+        return StreamingResponse(lines(), media_type="text/csv; charset=utf-8",
+                                 headers={"Content-Disposition": f'attachment; filename="aegis-reports-{_time(now(), "%Y-%m-%d")}.csv"'})
 
     return app
 

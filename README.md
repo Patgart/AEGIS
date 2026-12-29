@@ -104,6 +104,10 @@ If a security service checks your mail and hands it back to Microsoft 365, Micro
 
 Enter your mail server under **Settings**. AEGIS sends a test message and saves the settings only if the server accepts it. The first message lists all open critical and high problems. After that, AEGIS writes only when a problem is new, gets worse or is resolved, when a mailbox can no longer be read, when no reporter of a mailbox is trusted, and before the Entra certificate expires.
 
+### Weekly status mail
+
+Once a week, AEGIS sends one mail about your domains to the same address: the pass rate, open problems, DNS changes and the next step for the DMARC policy. Domains that need you come first. It says nothing about AEGIS itself. Choose the day or turn it off under **Settings**. Other people turn on a mail about their own domains under **Account**.
+
 ## Users
 
 Create an invitation link under **Users** and send it to the person yourself. It works once, for 7 days.
@@ -170,11 +174,17 @@ The volume `data` holds the database. The volume `secrets` holds the keys for th
 
 ### Back up and restore
 
+**Every day by itself.** Create the folder `backup` beside your `compose.yaml` and open the line `- ./backup:/backup` in it. On Linux, AEGIS needs the right to write there: `sudo chown 10001 backup`. After `docker compose up -d`, AEGIS writes one backup a day and keeps the last seven. Settings shows the latest, and an alert tells you if it fails. Let your own backup copy this folder to another computer.
+
+**In the browser.** Settings, **Download a backup**. An administrator confirms it with the password.
+
+**On the command line.**
+
 ```
 docker compose exec -T aegis /app/bin/python -m aegis backup > aegis-backup.tar
 ```
 
-This works while AEGIS runs. **Keep the file as safe as a password:** it contains the reports, the encrypted mailbox credentials and the keys to decrypt them.
+All of them work while AEGIS runs and give the same file. **Keep the file as safe as a password:** it contains the reports, the encrypted mailbox credentials and the keys to decrypt them.
 
 To restore, also on a new server with an empty installation:
 
@@ -183,6 +193,8 @@ docker compose stop
 docker compose run --rm -T aegis /app/bin/python -m aegis restore < aegis-backup.tar
 docker compose up -d
 ```
+
+For a spreadsheet, Settings also offers all report rows as CSV. This file contains no credentials and cannot be restored.
 
 ### Undo an update
 

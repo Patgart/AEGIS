@@ -15,7 +15,7 @@ COPY --from=build /app /app
 COPY LICENSE THIRD-PARTY.md /app/
 RUN date +%s > /app/built
 RUN useradd --uid 10001 --no-create-home --shell /usr/sbin/nologin aegis \
- && install -d -o aegis -g aegis -m 700 /data /secrets
+ && install -d -o aegis -g aegis -m 700 /data /secrets /backup
 USER aegis
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 VOLUME ["/data", "/secrets"]

@@ -6,7 +6,7 @@ import threading
 import time
 from collections import defaultdict
 
-from . import checks, claims, news, senders, spf, watch
+from . import backups, checks, claims, news, senders, spf, watch
 from .dnsclient import Dns, within
 from .store import TRUSTED, now
 from .web_fetch import FetchError, fetch
@@ -155,6 +155,10 @@ class Monitor:
                 news.look(self.store, self.make_dns())
             except Exception:
                 log.exception("Looking for a new version failed unexpectedly")
+            try:
+                backups.daily(self.store)
+            except Exception:
+                log.exception("The daily backup failed unexpectedly")
             if claims.work(self.store, self.make_dns):
                 self.on_new_domain()
                 continue

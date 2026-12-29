@@ -11,9 +11,8 @@ import tarfile
 import tempfile
 from pathlib import Path
 
+from .backups import KEYS, write
 from .store import Store, now, snapshot
-
-KEYS = ("session.key", "credentials.key")
 
 
 def folders():
@@ -34,12 +33,7 @@ def lock(data):
 def backup(data, keys, out):
     if out.isatty():
         sys.exit("Send the output to a file: docker compose exec -T aegis /app/bin/python -m aegis backup > aegis-backup.tar")
-    with tempfile.TemporaryDirectory(dir=data) as folder:
-        copy = Path(folder) / "aegis.db"
-        snapshot(data / "aegis.db", copy)
-        with tarfile.open(fileobj=out, mode="w|") as tar:
-            for path in (copy, *(keys / k for k in KEYS)):
-                tar.add(path, path.name)
+    write(data, keys, out)
 
 
 def replace_database(data, new):

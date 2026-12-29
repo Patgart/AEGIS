@@ -105,6 +105,7 @@ ADDED = (
     ("users", "role", "TEXT NOT NULL DEFAULT 'admin'"),  # admin or user; the first account was always the administrator
     ("users", "email", "TEXT NOT NULL DEFAULT ''"),
     ("users", "alerts", "INTEGER NOT NULL DEFAULT 0"),
+    ("users", "weekly", "INTEGER NOT NULL DEFAULT 0"),  # 1 for a weekly mail about the domains
     ("users", "totp", "BLOB"),  # encrypted secret for one-time codes, NULL when they are off
     ("users", "totp_new", "BLOB"),  # not yet confirmed
     ("users", "totp_used", "INTEGER NOT NULL DEFAULT 0"),  # time step of the last accepted code
@@ -143,7 +144,8 @@ def snapshot(source, target) -> None:
 
 class Store:
     def __init__(self, data_dir, secrets_dir):
-        self.data_dir, secrets_dir = Path(data_dir), Path(secrets_dir)
+        self.data_dir, self.secrets_dir = Path(data_dir), Path(secrets_dir)
+        secrets_dir = self.secrets_dir
         self.data_dir.mkdir(parents=True, exist_ok=True)
         secrets_dir.mkdir(parents=True, exist_ok=True)
         self.path = self.data_dir / "aegis.db"

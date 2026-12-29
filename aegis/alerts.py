@@ -10,7 +10,7 @@ from datetime import UTC, datetime
 from email.message import EmailMessage
 from email.utils import formatdate, make_msgid
 
-from . import __version__, claims, explain, net, news
+from . import __version__, backups, claims, explain, net, news, weekly
 from .connectors.base import StepError
 from .store import TRUSTED, now
 
@@ -92,6 +92,11 @@ def system_items(store) -> list[dict]:
                               "severity": "critical" if level == 20 else "high",
                               "title": f"The certificate of the mailbox {m['name']} expires in {max(days, 0)} days",
                               "text": "Renew it on the page of the mailbox before that day."})
+    copy = backups.state(store)
+    if copy.get("error") and copy.get("done", 0) < now() - 1.5 * 86400:
+        items.append({"domain": "", "key": "backup-failed", "level": 10, "severity": "high", "title": "The daily backup fails",
+                      "text": f"The computer says: {copy['error']}. Check that the folder for backups has space and that AEGIS may write there "
+                              "(user 10001)."})
     newer = news.newer(store)
     if newer:
         # Level 0 is shown on the overview, but causes no mail.
@@ -179,6 +184,10 @@ class Alerter:
                 self._one(config, address, allowed, items, present)
             except StepError as e:
                 problem = e
+        try:
+            weekly.run(self.store, config, send)
+        except StepError as e:
+            problem = e
         self.store.set_setting("alert_error", json.dumps({"text": problem.advice, "detail": problem.detail}) if problem else "")
         if problem:
             self._retry_at = time.monotonic() + RETRY
