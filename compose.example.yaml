@@ -1,8 +1,9 @@
 # Copy this file to compose.yaml and adapt the copy. Updates never touch compose.yaml.
 services:
   aegis:
-    build: .
-    image: aegis
+    # latest is the newest version. A number such as 0.15.1 stays at that version until you change it.
+    # To build AEGIS yourself from the source code, replace this line with: build: .
+    image: ghcr.io/patgart/aegis:latest
     ports:
       # Replace ADDRESS. AEGIS does not start before that.
       #   127.0.0.1  only this computer can open AEGIS, also right behind a reverse proxy on this computer

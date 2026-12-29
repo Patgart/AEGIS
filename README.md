@@ -2,16 +2,16 @@
 
 AEGIS is a self-hosted DMARC and DNS security monitor.
 
-**Version 0.15.0 is a test version.** It reads DMARC reports from existing mailboxes without changing them, checks the DNS of your domains every hour and shows what to fix. It compares the reports for 14 days after each change and can send alerts by email, also when a working sender starts to fail or a new sender fails. It shows the way of your mail over the sending networks to the receivers, explains each finding, lets you sort the senders and tells you when a stricter DMARC policy is safe. Other people can add their own domains after they prove control of them.
+**Version 0.15.1 is a test version.** It reads DMARC reports from existing mailboxes without changing them, checks the DNS of your domains every hour and shows what to fix. It compares the reports for 14 days after each change and can send alerts by email, also when a working sender starts to fail or a new sender fails. It shows the way of your mail over the sending networks to the receivers, explains each finding, lets you sort the senders and tells you when a stricter DMARC policy is safe. Other people can add their own domains after they prove control of them.
 
 ## Start
 
-You need Docker with Compose. The first build downloads packages from Docker Hub and PyPI.
+You need Docker with Compose, on a computer with an x86 or 64-bit ARM processor.
 
 ```
-git clone https://github.com/Patgart/AEGIS.git
-cd AEGIS
-cp compose.example.yaml compose.yaml
+mkdir aegis
+cd aegis
+curl -fsSL -o compose.yaml https://raw.githubusercontent.com/Patgart/AEGIS/main/compose.example.yaml
 ```
 
 This example has no HTTPS. For use by several people, take `compose.https.example.yaml` instead, see [HTTPS](#https).
@@ -19,7 +19,7 @@ This example has no HTTPS. For use by several people, take `compose.https.exampl
 Open `compose.yaml` and replace `ADDRESS` with the address on which AEGIS is reachable. The comments in the file explain the choices. Then start AEGIS:
 
 ```
-docker compose up -d --build
+docker compose up -d
 docker compose logs aegis
 ```
 
@@ -114,7 +114,7 @@ Before you invite others, set up HTTPS as described below. Without it, passwords
 
 `compose.https.example.yaml` runs AEGIS behind the reverse proxy Caddy.
 
-1. Copy the file to `compose.yaml`. If you already have a `compose.yaml`, keep a copy and carry over your own lines, such as `dns:`.
+1. Save [compose.https.example.yaml](compose.https.example.yaml) as `compose.yaml` and put the [Caddyfile](Caddyfile) beside it. If you already have a `compose.yaml`, keep a copy and carry over your own lines, such as `dns:`.
 2. Replace `ADDRESS` in both lines with the address of the computer, and `NAME` with the name people will type. Your DNS must lead this name to the address.
 3. Choose the certificate:
 
@@ -124,7 +124,7 @@ Before you invite others, set up HTTPS as described below. Without it, passwords
 | B. Your own certificate | a company authority | Put `aegis.crt` (with intermediate certificates) and `aegis.key` into the folder `certs`. |
 | C. Let's Encrypt | names in public DNS | Port 80 or 443 must be reachable from the internet. |
 
-4. Start with `docker compose up -d --build` and open `https://NAME`. Then enter this address under **Settings** as the address of AEGIS for links in alerts.
+4. Start with `docker compose up -d` and open `https://NAME`. Then enter this address under **Settings** as the address of AEGIS for links in alerts.
 
 For choice A, copy the certificate of the authority and let your computers trust it, for example through a group policy:
 
@@ -151,7 +151,7 @@ Each mailbox page links to **Test result as text**. It leaves out names, address
 
 | Task | Command |
 | --- | --- |
-| Update | `git pull`, then `docker compose up -d --build` |
+| Update | `docker compose pull`, then `docker compose up -d` |
 | Log | `docker compose logs aegis` |
 | Stop | `docker compose down` |
 | Delete everything, including stored reports and keys | `docker compose down --volumes` |
@@ -181,9 +181,9 @@ Before a new version starts for the first time, AEGIS copies the database inside
 ```
 docker compose stop
 docker compose run --rm aegis /app/bin/python -m aegis undo-update
-git checkout <earlier commit>
-docker compose up -d --build
 ```
+
+Then replace `latest` in `compose.yaml` with the number of the earlier version, for example `0.15.1`, and run `docker compose up -d`. Ready-made images exist from version 0.15.1 on. For an older version, check out its commit and build it.
 
 ### Nobody can sign in any more
 
@@ -193,17 +193,13 @@ docker compose exec aegis /app/bin/python -m aegis reset NAME
 
 This turns off the one-time codes of this user and prints an address for a new password.
 
-Your `compose.yaml` is not part of the repository, so updates do not change it. When `compose.example.yaml` changes, compare it with your file.
+Updates do not change your `compose.yaml`. When `compose.example.yaml` changes, compare it with your file.
 
-If you installed 0.4.0 or earlier and changed `compose.yaml`, update once like this. Your settings and all stored data are kept.
+### Change from your own build to the ready-made image
 
-```
-cp compose.yaml my-compose.yaml
-git checkout HEAD -- compose.yaml
-git pull
-mv my-compose.yaml compose.yaml
-docker compose up -d --build
-```
+Installations before 0.15.1 built the image from the source code. To change, open your `compose.yaml` and replace the lines `build: .` and `image: aegis` with `image: ghcr.io/patgart/aegis:latest`. Then run `docker compose pull` and `docker compose up -d` **in the same folder**, because Docker finds your data by the name of the folder.
+
+You can also keep building: run `git pull`, then `docker compose up -d --build`.
 
 ## Develop
 
@@ -214,4 +210,6 @@ pytest tests
 
 The tests use simulated servers. The simulated Exchange server performs a real NTLM handshake with channel binding over TLS.
 
-Licence: AGPL-3.0-only. The networks and countries of senders come from the [IPinfo Lite](https://ipinfo.io) data that is part of parsedmarc, under CC BY-SA 4.0.
+When a new version number reaches the branch `main` and all tests pass, GitHub builds the image and publishes it as `ghcr.io/patgart/aegis`. A published version is never replaced.
+
+Licence: AGPL-3.0-only. [THIRD-PARTY.md](THIRD-PARTY.md) lists what else the image contains. The networks and countries of senders come from the [IPinfo Lite](https://ipinfo.io) data that is part of parsedmarc, under CC BY-SA 4.0.
