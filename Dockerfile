@@ -1,4 +1,4 @@
-FROM python:3.13-slim AS build
+FROM python:3.15-slim AS build
 WORKDIR /src
 COPY requirements.txt .
 RUN python -m venv /app && /app/bin/pip install --no-cache-dir --require-hashes --only-binary :all: --no-binary authres,dkimpy -r requirements.txt
@@ -6,7 +6,7 @@ COPY pyproject.toml ./
 COPY aegis aegis
 RUN /app/bin/pip install --no-cache-dir --no-deps .
 
-FROM python:3.13-slim
+FROM python:3.15-slim
 RUN apt-get update && apt-get upgrade -y && rm -rf /var/lib/apt/lists/*
 LABEL org.opencontainers.image.source="https://github.com/Patgart/AEGIS" \
       org.opencontainers.image.description="Self-hosted DMARC and DNS security monitor" \

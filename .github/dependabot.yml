@@ -3,6 +3,7 @@ updates:
   - package-ecosystem: pip
     directory: /
     schedule: {interval: weekly}
+    versioning-strategy: increase-if-necessary  # pyproject.toml names only what is really needed; requirements.txt has the exact versions
     groups:
       python: {patterns: ["*"]}
   - package-ecosystem: docker
