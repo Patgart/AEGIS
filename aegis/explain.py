@@ -18,6 +18,8 @@ WHY = {
                      "Forged mail can still get further than you expect.",
     "dmarc-subdomains": "Forgers simply use a subdomain, for example invoice.yourdomain, even one that does not exist. "
                         "To the reader it looks like your company.",
+    "dmarc-pct": "The policy looks strict, but at these receivers a part of the forged mail is treated more mildly. With pct=0 that is all of it.",
+    "dmarc-np": "Forgers can invent a name such as payment.yourdomain. To the reader it looks like your company, and no server of yours is needed.",
     "rua-missing": "Without reports you do not see who sends as your domain. You cannot tell whether a stricter policy would "
                    "block your own mail.",
     "rua-elsewhere": "Everything AEGIS says about your mail comes from the reports. Without them, it can check only DNS and cannot tell "
@@ -44,6 +46,7 @@ WHY = {
                    "senders that are listed after it fail.",
     "spf-all": "SPF is meant to name your servers. This record names all servers of the world, so forged mail passes SPF, and "
                "through it also DMARC.",
+    "spf-wide": "Anybody with a server in this range passes SPF as your domain, and through it also DMARC. A strict policy does not stop such mail.",
     "mta-sts-policy": "MTA-STS makes other servers deliver mail to you only over a verified encrypted connection. Without the policy "
                       "file, that protection is off, although DNS announces it.",
     "mta-sts-mx": "Servers that follow MTA-STS deliver only to the mail servers named in the policy. Mail for the missing ones waits "
@@ -94,7 +97,7 @@ TAGS = {
     "fo": "Which failures lead to a report about a single mail.",
     "t": "Test mode.",
     "psd": "Whether this is a public suffix, under which others register domains.",
-    "pct": "Once meant a share of the mail. The present standard has dropped it, and receivers may ignore it.",
+    "pct": "Once meant a share of the mail. The present standard has dropped it, but some receivers still obey it.",
     "ri": "The wish for a time between reports. The present standard has dropped it.",
     "rf": "The format of failure reports. The present standard has dropped it.",
 }
@@ -129,17 +132,17 @@ def why(key: str) -> str:
 
 # (area, check, findings that belong to it, record kinds it reads, what it means)
 POINTS = (
-    ("forgery", "DMARC policy", ("dmarc-multiple", "dmarc-missing", "dmarc-invalid", "dmarc-none", "dmarc-testing", "change-dmarc"), ("DMARC",),
+    ("forgery", "DMARC policy", ("dmarc-multiple", "dmarc-missing", "dmarc-invalid", "dmarc-none", "dmarc-testing", "dmarc-pct", "change-dmarc"), ("DMARC",),
      "DMARC tells receivers what to do with mail that uses your domain in the From line without permission: none only reports it, "
      "quarantine puts it into spam, reject refuses it. A mail passes when SPF or DKIM succeeds for your own domain."),
-    ("forgery", "Subdomains", ("dmarc-subdomains",), ("DMARC",),
+    ("forgery", "Subdomains", ("dmarc-subdomains", "dmarc-np"), ("DMARC",),
      "The policy also covers subdomains unless the record says otherwise with sp. A weaker rule there would leave them open to forgery."),
     ("forgery", "Report addresses", ("rua-missing", "rua-permission", "rua-elsewhere"), ("DMARC",),
      "Receivers send daily summaries to the rua address. They show who sends as your domain and are the basis for everything AEGIS "
      "says about your mail. An address at another domain needs a permission record there."),
     ("mail", "Mail servers", ("mx-dead", "dead:mx", "change-mx"), ("MX",),
      "MX records name the servers that receive your mail. AEGIS checks that each has an address."),
-    ("mail", "SPF record", ("spf-multiple", "spf-missing", "spf-syntax", "spf-lookups", "spf-include", "spf-all", "spf-void", "spf-mx", "spf-ptr",
+    ("mail", "SPF record", ("spf-multiple", "spf-missing", "spf-syntax", "spf-lookups", "spf-include", "spf-all", "spf-wide", "spf-void", "spf-mx", "spf-ptr",
                             "spf-ignored"), ("SPF",),
      "SPF lists the servers that may send for your domain. There may be only one record, it must be free of errors, and receivers "
      "may need at most ten DNS lookups to read it. At most two of them may find nothing, and an mx entry may lead to at most ten servers."),
@@ -161,7 +164,8 @@ POINTS = (
      "AEGIS notices when reports came regularly and then stop, for example because the mailbox is full or the rua address was changed."),
     ("names", "Names lead to living targets", ("dead",), (),
      "An alias (CNAME) or SPF entry can lead to a service you no longer use. If somebody else can get that name, they control yours. "
-     "AEGIS checks the names in your reports, common names and the ones you add."),
+     "AEGIS cannot list all your names. It checks those in your reports and mail records, about sixty common ones and the ones you add. It notices "
+     "targets that no longer exist in DNS, but not a closed account behind a target that still answers."),
     ("dns", "Name servers", ("no-domain", "ns-single", "dead:ns", "change-ns"), ("NS",),
      "Name servers answer all questions about your domain. There should be at least two, and each must exist."),
     ("dns", "DNSSEC", ("dnssec-broken", "dnssec-expiring", "change-ds"), ("DS",),
@@ -218,6 +222,10 @@ def points(state, findings, records) -> list[dict]:
 def _no_evidence(title, facts) -> str:
     """These checks need reports. Without them, nothing can be called good."""
     seen = facts.get("reports", {})
+    if title == "Report addresses" and not facts.get("dmarc"):
+        return "No DMARC record"
+    if title == "Names lead to living targets":
+        return f"{sum(n['exists'] for n in facts.get('names', []))} known names lead somewhere"
     if title in ("SPF covers your senders", "DKIM keys", "Reports arrive", "Mail keeps passing") and seen.get("untrusted"):
         return "No trusted reporter yet"
     if title == "SPF covers your senders" and not seen.get("senders"):
@@ -265,7 +273,7 @@ def _detail(title, facts, values) -> str:
                      "or the provider next renew them.")
         return text
     if title == "Names lead to living targets":
-        return f"{sum(n['exists'] for n in facts.get('names', []))} names were checked."
+        return f"{sum(n['exists'] for n in facts.get('names', []))} names exist and were checked."
     if title == "Name servers" and values.get("NS"):
         return f"{len(values['NS'])} found."
     if title == "DNSSEC" and facts.get("dnssec"):

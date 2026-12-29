@@ -9,6 +9,12 @@
 <small>Empty means the DNS server of the container. Enter public servers if your own DNS server shows an internal version of your domains. Finding your mail server is not affected. The servers you enter see the names of your domains.</small></label>
 <button>Save and check again</button>
 </form>
+<h2>New versions</h2>
+<p>This is AEGIS {{ version }}. {% if version_seen.answered %}The newest version is {{ version_seen.version }}, seen {{ version_seen.answered|ago }}.{% endif %}{% if version_seen.error %} The last look failed: {{ version_seen.error }}.{% endif %}</p>
+<form method="post" action="/settings/versions">
+<label class="check"><input type="checkbox" name="look" value="yes" {% if look %}checked{% endif %}> Look for a newer version once a day <small>AEGIS reads the version number from GitHub and shows a note on the overview. It sends nothing about your installation and does not update itself.</small></label>
+<button>Save</button>
+</form>
 <h2>Email alerts</h2>
 <p>{% if alerts_on %}<span class="tag good">On</span>{% else %}<span class="tag info">Off</span>{% endif %} AEGIS writes when a critical or high problem is new, gets worse or is resolved, and when a mailbox can no longer be read.</p>
 {% if alert_error %}<p class="error" role="alert"><strong>The last message could not be sent.</strong> {{ alert_error.text }}<br><small>{{ alert_error.detail }}</small></p>{% endif %}

@@ -562,7 +562,7 @@ def test_goal_follows_the_use():
     assert goal("", "none") == "" and goal("people", "none", source="com") == "" and senders.goal(D, "people", None) == ""
     assert goal("people", "none") == "quarantine" and goal("systems", "quarantine") == "reject"
     assert goal("people", "quarantine") == goal("people", "reject") == goal("none", "reject") == "reached"
-    assert goal("people", "quarantine", "; t=y") == "quarantine"
+    assert goal("people", "quarantine", "; t=y") == goal("people", "quarantine", "; pct=50") == "quarantine"
 
 
 def test_advice_names_the_policy_after_an_spf_change(store, site):

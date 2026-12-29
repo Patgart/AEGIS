@@ -110,7 +110,7 @@ class EwsConnector(Connector):
             return StepError(step, "Signed in, but the folder may not be read. Run the permission command for exactly "
                                    "this folder. Exchange also answers like this when the folder does not exist.", str(e))
         if e.code == "ErrorServerBusy":
-            return StepError(step, "Exchange is busy and asked AEGIS to wait. It will try again.", str(e))
+            return StepError(step, "Exchange is busy and asked AEGIS to wait. It will try again.", str(e), busy=True)
         return StepError(step, "Exchange reported an error.", str(e))
 
     def _distinguished(self, name, mailbox):

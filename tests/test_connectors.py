@@ -127,6 +127,54 @@ def test_whole_way(store, request, kind):
         assert set(state["methods"]) == {"GET"}
 
 
+@pytest.mark.parametrize("kind", ["ews", "graph"])
+def test_one_bad_message_does_not_block_the_others(store, request, kind, monkeypatch):
+    state, config, secret = request.getfixturevalue("exchange" if kind == "ews" else "online")
+    state["broken"] = {"B+/=2"}
+    sync.add_domain(store, "example.com")
+    i, syncer = add(store, kind, config, secret), sync.Syncer(store)
+    syncer.sync(i)
+    assert statuses(store) == {"report": 3, "ignored": 1, "unclaimed": 1}
+    assert box(store, i)["last_error"] is None and box(store, i)["last_ok"]
+    state["broken"] = {}
+    with store.db() as db:
+        assert db.execute("SELECT tries FROM retries").fetchone()[0] == 1
+        sync.request_full_scan(db)
+    syncer.sync(i)  # too early for another try
+    assert statuses(store)["report"] == 3
+    with store.db() as db:
+        db.execute("UPDATE retries SET tried=tried-?", (sync.RETRY + 1,))
+        sync.request_full_scan(db)
+    syncer.sync(i)
+    assert statuses(store) == {"report": 3, "duplicate": 1, "ignored": 1, "unclaimed": 1}
+    with store.db() as db:
+        assert db.execute("SELECT count(*) FROM retries").fetchone()[0] == 0
+
+
+def test_a_failing_server_ends_the_pass_but_the_next_gets_further(store, online):
+    state, config, secret = online
+    state["broken"] = {m.id for m in state["mails"] if m.id != "F"}
+    sync.add_domain(store, "example.com")
+    i, syncer = add(store, "graph", config, secret), sync.Syncer(store)
+    syncer.sync(i)
+    assert box(store, i)["last_error"] and not box(store, i)["last_ok"] and statuses(store) == {}
+    syncer.sync(i)
+    assert statuses(store) == {"report": 1} and box(store, i)["last_error"] is None
+
+
+@pytest.mark.parametrize("days", [1, 900])
+def test_reports_from_the_future_are_refused(store, online, days):
+    state, config, secret = online
+    state["mails"] = [Mail("A", "Report Domain: example.com", reports.mail(reports.xml(days_ago=-days)), 2, ["x!example.com!1!2.gz"])]
+    sync.add_domain(store, "example.com")
+    i = add(store, "graph", config, secret)
+    sync.Syncer(store).sync(i)
+    with store.db() as db:
+        assert db.execute("SELECT count(*) FROM reports").fetchone()[0] == 0
+        status, detail = db.execute("SELECT status, detail FROM messages").fetchone()
+        assert status == "error" and "in the future" in detail
+
+
 def test_domain_added_during_a_pass_causes_another(store, exchange, monkeypatch):
     _, config, secret = exchange
     i = add(store, "ews", config, secret)

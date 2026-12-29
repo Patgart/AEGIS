@@ -36,6 +36,10 @@ CREATE TABLE IF NOT EXISTS messages (
   status TEXT NOT NULL,                     -- report, duplicate, unclaimed, ignored, error
   domain TEXT, detail TEXT, received INTEGER, auth TEXT,
   PRIMARY KEY (mailbox_id, key));
+CREATE TABLE IF NOT EXISTS retries (         -- messages that could not be read so far
+  mailbox_id INTEGER NOT NULL REFERENCES mailboxes(id) ON DELETE CASCADE,
+  key TEXT NOT NULL, tries INTEGER NOT NULL, tried INTEGER NOT NULL, received INTEGER NOT NULL, detail TEXT NOT NULL,
+  PRIMARY KEY (mailbox_id, key));
 CREATE INDEX IF NOT EXISTS messages_status ON messages(status, domain);
 CREATE TABLE IF NOT EXISTS domains (
   name TEXT PRIMARY KEY, added_at INTEGER NOT NULL,
@@ -121,6 +125,7 @@ CHOSEN = ("(EXISTS (SELECT 1 FROM mailboxes m WHERE m.id=r.mailbox_id AND m.trus
 # Without its mailbox, a report keeps the answer it had when the mailbox was removed.
 TRUSTED = (f"(CASE WHEN r.mailbox_id IS NULL THEN r.vouched ELSE {CHOSEN} AND NOT (coalesce(r.auth,'')='fail' AND EXISTS (SELECT 1 FROM "
            "reports o WHERE o.mailbox_id=r.mailbox_id AND o.org=r.org AND o.sent_by=r.sent_by AND o.auth='pass')) END)")
+FUTURE = 86400  # clocks differ, but a report cannot end later than this
 READ_AGAIN = 28 * 86400  # some companies archive older mail and lose its attachments
 
 
@@ -157,6 +162,7 @@ class Store:
                         db.execute("DELETE FROM messages WHERE status IN ('report','duplicate') AND received>=?", (now() - READ_AGAIN,))
                         db.execute("UPDATE mailboxes SET full_scan_at=NULL, scan_request=scan_request+1")
             db.execute("CREATE INDEX IF NOT EXISTS reports_sender ON reports(mailbox_id, org, sent_by, auth)")
+            db.execute("DELETE FROM reports WHERE end>?", (now() + FUTURE,))  # older versions accepted any date
             db.execute("INSERT OR REPLACE INTO settings VALUES ('version',?)", (__version__,))
         os.chmod(self.path, 0o600)
 

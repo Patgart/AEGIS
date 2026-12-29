@@ -36,7 +36,7 @@ services:
     depends_on: [aegis]
 
   aegis:
-    # latest is the newest version. A number such as 0.15.1 stays at that version until you change it.
+    # latest is the newest version with the present security updates. A number such as 0.17.0 never changes and gets none.
     # To build AEGIS yourself from the source code, replace this line with: build: .
     image: ghcr.io/patgart/aegis:latest
     environment: ["AEGIS_HTTPS=1"]   # AEGIS itself is reachable only through Caddy

@@ -6,10 +6,11 @@ import smtplib
 import ssl
 import threading
 import time
+from datetime import UTC, datetime
 from email.message import EmailMessage
 from email.utils import formatdate, make_msgid
 
-from . import claims, explain, net
+from . import __version__, claims, explain, net, news
 from .connectors.base import StepError
 from .store import TRUSTED, now
 
@@ -90,7 +91,16 @@ def system_items(store) -> list[dict]:
                 items.append({"domain": "", "key": f"mailbox-certificate:{m['id']}", "level": level, "mailbox": m["id"],
                               "severity": "critical" if level == 20 else "high",
                               "title": f"The certificate of the mailbox {m['name']} expires in {max(days, 0)} days",
-                              "text": "Connect the mailbox again with a new certificate before that day."})
+                              "text": "Renew it on the page of the mailbox before that day."})
+    newer = news.newer(store)
+    if newer:
+        # Level 0 is shown on the overview, but causes no mail.
+        items.append({"domain": "", "key": f"version:{newer}", "level": 0, "severity": "medium", "title": f"AEGIS {newer} is available",
+                      "text": f"This is version {__version__}. Update it with docker compose pull and docker compose up -d."})
+    elif news.built() and news.built() < now() - news.OLD:
+        items.append({"domain": "", "key": "image-old", "level": 0, "severity": "medium", "title": "This installation lacks recent security updates",
+                      "text": f"Its image is from {datetime.fromtimestamp(news.built(), UTC):%Y-%m-%d}. A fresh one is published every week. "
+                              "Get it with docker compose pull and docker compose up -d."})
     return items
 
 

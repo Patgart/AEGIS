@@ -38,6 +38,7 @@
 <tr><td>Reports for domains nobody has added</td><td class="num">{{ stats.status.get("unclaimed", 0) }}</td></tr>
 <tr><td>Other mail, not opened or without a report</td><td class="num">{{ stats.status.get("ignored", 0) }}</td></tr>
 <tr><td>Unreadable</td><td class="num">{{ stats.status.get("error", 0) }}</td></tr>
+{% if stats.waiting %}<tr><td>Refused by the mail server, AEGIS tries again at least once a day</td><td class="num">{{ stats.waiting }}</td></tr>{% endif %}
 </tbody></table></div>
 {% if stats.errors %}
 <h3>Why files were unreadable</h3>
@@ -62,6 +63,22 @@
 <form class="inline" method="post" action="/mailboxes/{{ m.id }}/trust"><button class="quiet" name="trusted" value="yes">Trust all, also new ones</button></form>
 <details><summary>How sure is "Address proven"?</summary><p>AEGIS reads the result from the header Authentication-Results, which your mail server adds when a mail arrives. If your server adds none, the sender could have written it. With 0 everywhere, your server probably adds no such header, and you can judge only by the address.</p></details>
 {% else %}<p>No report arrived in the last 30 days.</p>{% endif %}
+{% endif %}
+
+{% if cert %}
+<h2 id="certificate">Certificate</h2>
+{% if renewed %}<p><span class="tag good">Renewed</span> AEGIS now uses the new certificate. You can delete the old one from the app in Entra.</p>{% endif %}
+{% if renewal %}<div class="error" role="alert"><strong>The new certificate does not work yet.</strong> {{ renewal.text }} AEGIS still uses the present one. Entra can take some minutes after the upload.{% if renewal.detail %}<br><small>{{ renewal.detail }}</small>{% endif %}</div>{% endif %}
+{% if following %}
+<ol>
+<li>In Entra, open the app and upload <a href="/mailboxes/{{ m.id }}/next-certificate.cer">the new certificate</a> under Certificates &amp; secrets. Do not delete the old one yet.<br><small>Thumbprint {{ following.thumbprint }}</small></li>
+<li>Then switch. AEGIS first tests the new certificate and keeps the present one if the test fails.
+<form method="post" action="/mailboxes/{{ m.id }}/certificate/use"><button>Test and use the new certificate</button></form></li>
+</ol>
+{% else %}
+<p>Valid until {{ cert.expires|day }}. AEGIS keeps reading while you renew it, and your choice of reporters stays.</p>
+<form method="post" action="/mailboxes/{{ m.id }}/certificate"><button class="quiet">Renew the certificate</button></form>
+{% endif %}
 {% endif %}
 
 <h2>Remove</h2>

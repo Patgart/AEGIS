@@ -144,6 +144,8 @@ def ews_server(tls, fingerprint, state):
             mail = next((m for m in state["mails"] if f"Id={quoteattr(m.id)}" in body), None)
             if mail is None:
                 return self.message(operation, error="ErrorItemNotFound")
+            if mail.id in state.get("broken", ()):
+                return self.message(operation, error="ErrorInternalServerError")
             if "IncludeMimeContent" in body:
                 state["bodies"].append(mail.id)
                 inner = f"<t:MimeContent>{base64.b64encode(mail.raw).decode()}</t:MimeContent>"
@@ -205,6 +207,8 @@ def graph_server(state):
             mail = next((m for m in state["mails"] if m.id == rest[1]), None)
             if mail is None:
                 return self.send(404, {"error": {"code": "ErrorItemNotFound"}})
+            if mail.id in state.get("broken", ()):
+                return self.send(500, {"error": {"code": "ErrorInternalServerError"}})
             if rest[2] == "$value":
                 state["bodies"].append(mail.id)
                 return self.send(200, mail.raw)

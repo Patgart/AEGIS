@@ -471,7 +471,8 @@ def goal(domain, use, dmarc) -> str:
         return ""
     aim, order = "quarantine" if use == "people" else "reject", ("none", "quarantine", "reject")
     policy = dmarc["policy"] if dmarc["policy"] in order else "none"
-    testing = tags(dmarc["record"]).get("t", "").lower() == "y"
+    found = tags(dmarc["record"])
+    testing = found.get("t", "").lower() == "y" or found.get("pct", "100") != "100"
     return "reached" if order.index(policy) >= order.index(aim) and not testing else aim
 
 

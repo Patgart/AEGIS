@@ -7,7 +7,8 @@ from conftest import trusted_report
 from dnsserver import DnsServer, healthy
 from fastapi.testclient import TestClient
 
-from aegis import monitor, sync, web
+from aegis import alerts, monitor, news, sync, web
+from aegis.connectors.base import StepError
 
 HEADERS = {"Origin": "http://testserver"}
 EWS = {"kind": "ews", "server": "mail.example.com", "mailbox": "dmarc@example.com", "username": "EXAMPLE\\svc",
@@ -315,3 +316,67 @@ def test_parts_of_a_large_provider_are_decided_on_the_page(admin):
     admin.post(page, data={"sender": key, "decision": "undo"})
     assert "Is this mail yours?" in admin.get(page).text
     assert admin.post(page, data={"sender": "8.8.8.0/24|other||", "decision": "own"}).status_code == 400
+
+
+def test_certificate_is_renewed_without_a_gap(admin, monkeypatch):
+    store, used = admin.app_.state.store, []
+
+    class Connection:
+        def __init__(self, kind, config, secret):
+            used.append(secret["thumbprint"])
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_):
+            pass
+
+        def checks(self):
+            if len(used) == 1:
+                raise StepError("sign-in", "Microsoft does not accept this certificate.")
+            return []
+    monkeypatch.setattr(web, "connect", Connection)
+    admin.post("/mailboxes", data={**GRAPH, "name": "Cloud"})
+
+    def secret():
+        with store.db() as db:
+            return store.decrypt(db.execute("SELECT secret FROM mailboxes").fetchone()[0])
+    with store.db() as db:
+        db.execute("UPDATE mailboxes SET trusted=1")
+        db.execute("INSERT INTO reporters VALUES (1,'google.com','google.com')")
+    old = secret()
+    assert admin.get("/mailboxes/1/next-certificate.cer").status_code == admin.post("/mailboxes/1/certificate/use").status_code == 404
+    text = admin.post("/mailboxes/1/certificate").text
+    following = secret()["next"]
+    assert following["thumbprint"] in text and "PRIVATE" not in text and secret()["thumbprint"] == old["thumbprint"]
+    r = admin.get("/mailboxes/1/next-certificate.cer")
+    assert r.text == following["certificate"] and "PRIVATE" not in r.text
+    r = admin.post("/mailboxes/1/certificate/use")
+    assert r.status_code == 400 and "does not work yet" in r.text and secret()["thumbprint"] == old["thumbprint"]
+    r = admin.post("/mailboxes/1/certificate/use")
+    assert "Renewed" in r.text and secret() == following and used == [following["thumbprint"]] * 2
+    with store.db() as db:
+        assert db.execute("SELECT trusted FROM mailboxes").fetchone()[0] == 1 and db.execute("SELECT count(*) FROM reporters").fetchone()[0] == 1
+
+
+def test_new_versions_and_old_images_are_shown_but_not_mailed(admin, monkeypatch, tmp_path):
+    store, answers = admin.app_.state.store, [(200, b'"""AEGIS"""\n\n__version__ = "99.0.1"\n')]
+    asked = []
+    monkeypatch.setattr(news, "fetch", lambda dns, url, *_: (asked.append(url), answers[-1])[1])
+
+    def look(later=0):
+        monkeypatch.setattr(news, "now", lambda: int(time.time()) + later)
+        news.look(store, None)
+    look(2 * news.EVERY)
+    look(2 * news.EVERY)
+    assert len(asked) == 1 and "AEGIS 99.0.1 is available" in admin.get("/").text
+    assert [i["level"] for i in alerts.system_items(store)] == [0]
+    answers.append((404, b""))
+    look(4 * news.EVERY)
+    assert "The last look failed" in admin.get("/settings").text and "99.0.1" in admin.get("/").text
+    admin.post("/settings/versions")
+    look(6 * news.EVERY)
+    assert len(asked) == 2 and "99.0.1" not in admin.get("/").text
+    (tmp_path / "built").write_text(str(int(time.time()) - 60 * 86400))
+    monkeypatch.setenv("AEGIS_BUILT", str(tmp_path / "built"))
+    assert "lacks recent security updates" in admin.get("/").text
