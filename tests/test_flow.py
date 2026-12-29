@@ -1,6 +1,7 @@
 import time
 
 import pytest
+from conftest import trusted_report
 
 from aegis import flow, origin, sync
 
@@ -16,7 +17,7 @@ def owners(monkeypatch):
 def report(store, ip, mails, org="r", ok=True, age=2):
     end = int(time.time()) - age * 86400
     with store.db() as db:
-        sync.save_report(db, None, D, {
+        trusted_report(db, D, {
             "policy_domain": D, "org": org, "report_id": f"{ip}{org}{ok}", "begin": end - 86399, "end": end, "policy": {"p": "none"},
             "records": [{"ip": ip, "count": mails, "disposition": "none", "dkim_aligned": ok, "spf_aligned": False, "header_from": D, "dkim": [], "spf": []}]})
 

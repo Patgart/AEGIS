@@ -1,6 +1,7 @@
 import json
 
 import pytest
+from conftest import trusted_report
 
 from aegis import checks, sync, watch
 
@@ -13,7 +14,7 @@ def reports(store, ip, days, mails=50, ok=True, disposition="none"):
     with store.db() as db:
         for d in days:
             end = NOW + d * DAY
-            sync.save_report(db, None, D, {
+            trusted_report(db, D, {
                 "policy_domain": D, "org": "r", "report_id": f"{ip}{d}{ok}", "begin": end - DAY + 1, "end": end, "policy": {},
                 "records": [{"ip": ip, "count": mails, "disposition": disposition, "dkim_aligned": ok, "spf_aligned": False,
                              "header_from": D, "dkim": [], "spf": []}]})

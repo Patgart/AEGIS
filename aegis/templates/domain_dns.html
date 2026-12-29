@@ -10,13 +10,14 @@
 
 <h2>Records</h2>
 <div class="scroll"><table><tbody>
-{% for r in records %}<tr><th>{{ r.kind }}<br><small>{{ r.name }}</small>{% if r.kind in ("DMARC", "SPF", "DKIM", "MX") %}<br><a class="try" href="/domains/{{ d.name }}/try?kind={{ r.kind }}&amp;name={{ r.name|urlencode }}">Try a change</a>{% endif %}</th><td>{% if r.error %}<span class="tag warn">Could not check</span> <small>{{ r.error }}</small><br>{% endif %}{% for v in (r.value|loads or []) %}{% if r.kind == "DKIM" and v|length > 60 %}<details><summary><code>{{ v[:40] }}…</code></summary><code>{{ v }}</code></details>{% else %}<code>{{ v }}</code><br>{% endif %}{% else %}{% if not r.error %}none{% endif %}{% endfor %}{% if r.kind == "SPF" and r.name == d.name %}{{ lookups(state.facts.spf) }}{% endif %}</td></tr>{% endfor %}
+{% for r in records %}<tr><th>{{ r.kind }}<br><small>{{ r.name }}</small>{% if r.kind in ("DMARC", "SPF", "DKIM", "MX") and r.name.endswith(d.name) %}<br><a class="try" href="/domains/{{ d.name }}/try?kind={{ r.kind }}&amp;name={{ r.name|urlencode }}">Try a change</a>{% endif %}</th><td>{% if r.error %}<span class="tag warn">Could not check</span> <small>{{ r.error }}</small><br>{% endif %}{% for v in (r.value|loads or []) %}{% if r.kind == "DKIM" and v|length > 60 %}<details><summary><code>{{ v[:40] }}…</code></summary><code>{{ v }}</code></details>{% else %}<code>{{ v }}</code><br>{% endif %}{% else %}{% if not r.error %}none{% endif %}{% endfor %}{% if r.kind == "SPF" and r.name == d.name %}{{ lookups(state.facts.spf) }}{% endif %}</td></tr>{% endfor %}
 </tbody></table></div>
 
 <h2 id="changes">Changes seen</h2>
 {% if changes %}<div class="scroll"><table><thead><tr><th>When</th><th>Record</th><th>Before</th><th>After</th><th>Effect on mail</th></tr></thead><tbody>
 {% for c in changes %}<tr><td>{{ c.at|time }}</td><td>{{ c.kind }}<br><small>{{ c.name }}</small></td>
 {% for side in (c.old, c.new) %}<td>{% for v in side|loads %}<code>{{ v }}</code><br>{% else %}none{% endfor %}</td>{% endfor %}<td>{{ outcome(c.outcome|loads) or "not measured" }}
+{% if c.confirmed_by %}<br><small>Confirmed by {{ c.confirmed_by }}</small>{% endif %}
 {% if c.note %}<p>{{ c.note }}<br><small>{{ c.note_by }}</small></p>{% endif %}<details><summary><small>{{ "Change comment" if c.note else "Add comment" }}</small></summary><form method="post" action="/domains/{{ d.name }}/changes"><input type="hidden" name="change" value="{{ c.id }}"><input name="note" value="{{ c.note }}" maxlength="500" aria-label="Comment on the change of {{ c.name }}"><button class="small">Save</button></form></details></td></tr>{% endfor %}
 </tbody></table></div>{% else %}<p>None since AEGIS began to watch this domain. A change is listed after AEGIS has seen it twice, about five minutes apart. For DMARC, SPF and DKIM, it then compares the reports for 14 days.</p>{% endif %}
 

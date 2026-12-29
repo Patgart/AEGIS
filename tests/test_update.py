@@ -25,6 +25,7 @@ def test_reports_of_an_older_version_are_completed_once(store, tmp_path):
         for key, status, age in (("new", "report", 3), ("old", "report", 40), ("other", "ignored", 3)):
             db.execute("INSERT INTO messages VALUES (1,?,?,?,NULL,?,NULL)", (key, status, D, now - age * 86400))
     raw = sqlite3.connect(store.path)
+    raw.execute("DROP INDEX reports_sender")
     for table, column in (("records", "envelope_to"), ("records", "override"), ("reports", "detail"), ("reports", "sent_by"), ("reports", "auth")):
         raw.execute(f"ALTER TABLE {table} DROP COLUMN {column}")
     raw.commit()

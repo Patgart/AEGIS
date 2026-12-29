@@ -1,10 +1,19 @@
 {% extends "domain_base.html" %}
 {% from "parts.html" import finding, area, outcome, pct %}
 {% block view %}
+{% macro part_rows(g) %}<p>{{ pct(g.passed, g.mails) }} of its mail passes. {{ "This part fails" if g.parts|length == 1 else "These parts fail" }}, and a large provider can carry mail of strangers and of your own services alike. Judge by the names:</p>
+<ul class="parts">{% for p in g.parts %}<li><strong>From {{ p.from_ or "other names" }}</strong>{% if p.decision %} <span class="tag info">{{ choices[p.decision] }}</span>{% endif %} <span class="muted">{{ "{:,}".format(p.failed) }} mails fail</span>
+<small>{% if p.various %}From many small sources{% else %}Signed by {{ p.signed|join(", ") or "nobody else" }}. Technical sender: {{ p.envelope|join(", ") or "none that passes" }}{% endif %}.</small>
+{% if p.untrusted %}<p>{{ "{:,}".format(p.untrusted) }} of these are known only from reporters nobody has marked as trusted.</p>{% endif %}
+{% if not p.decision %}<p>{{ p.reason }}</p>{% elif p.decision == "own" %}<p><b>How to repair:</b> {{ p.repair }}</p>{% endif %}
+{% if not g.pending %}<form class="inline" method="post" action="/domains/{{ d.name }}/senders"><input type="hidden" name="sender" value="{{ p.key }}">
+{% if p.by %}<button class="small" name="decision" value="undo" aria-label="Undo the decision for {{ p.label }}">Undo</button><small>Decided by {{ p.by }}</small>
+{% else %}{% for key, label in choices.items() if key != "gateway" and key != p.decision %}<button class="small" name="decision" value="{{ key }}" aria-label="{{ label }}: {{ p.label }}">{{ label }}</button>{% endfor %}{% if not p.decision %}<small>AEGIS guesses: {{ choices[p.guess] }}</small>{% endif %}{% endif %}</form>{% endif %}</li>{% endfor %}</ul>{% endmacro %}
 {% macro sender_row(g, choose) %}<li><div class="line"><strong>{{ g.sender }}</strong>{% if g.gateway %} <span class="tag info">{{ choices.gateway }}</span>{% elif g.decision %} <span class="tag info">{{ choices[g.decision] }}</span>{% endif %}
 <span class="muted">{{ "{:,}".format(g.mails) }} mails, {{ pct(g.passed, g.mails) }} pass, {{ "{:,}".format(g.failed) }} fail</span></div>
 <small>{{ g.count }} {{ "address" if g.count == 1 else "addresses" }}: {{ g.ips|join(", ") }}{{ " and others" if g.count > 5 }}{% if g.networks %}<br>Network: {{ g.networks|join(", ") }}{% endif %}</small>
-{% if choose %}{% if g.reason %}<p>{{ g.reason }}{% if g.signed %} Signed by {{ g.signed|join(", ") }}.{% endif %}{% if g.envelope %} Technical sender: {{ g.envelope|join(", ") }}.{% endif %}</p>{% endif %}
+{% if g.untrusted %}<p>{{ "{:,}".format(g.untrusted) }} of these mails are known only from reporters nobody has marked as trusted. Such reports can be forged.</p>{% endif %}
+{% if choose %}{% if g.mixed %}{{ part_rows(g) }}{% elif g.reason %}<p>{{ g.reason }}{% if g.signed %} Signed by {{ g.signed|join(", ") }}.{% endif %}{% if g.envelope %} Technical sender: {{ g.envelope|join(", ") }}.{% endif %}</p>{% endif %}
 {% if g.arc %}<p>Receivers accepted {{ "{:,}".format(g.arc) }} of the failing mails because of a valid ARC seal.</p>{% endif %}
 {% if g.check or g.gateway %}<p>{{ pct(g.microsoft, g.mails) }} of this mail is reported by Microsoft 365{% if g.named %}, and {{ pct(g.home, g.named) }} of the {{ "{:,}".format(g.named) }} mails with a known recipient went to a domain in AEGIS{% endif %}.</p>{% endif %}
 {% if g.gateway %}{% set arriving = g.named and g.home >= 0.5 * g.named %}
@@ -13,18 +22,20 @@
 <p>The service can add a banner or replace links. That breaks the DKIM signature, so this mail needs none, and a failure here does not mean that something is set up wrong.</p>
 {% if g.spf %}<p><b>A pass here does not prove that a mail is genuine.</b> Your SPF record allows the servers of this service, so a forged mail in your name can pass on its way back too. Only the first check, when the mail arrived, can tell.</p>{% endif %}
 <p>Your own mail server decides about this mail. In Microsoft 365, enter the service as a trusted ARC sealer{% if g.sealer %} (<code>{{ g.sealer }}</code>){% endif %}, so that the result of the first check counts. AEGIS cannot see this setting.</p>{% endif %}
-{% if g.decision == "own" %}<p><b>How to repair:</b> {% if g.repair %}{{ g.repair }}{% else %}let this service sign its mail with DKIM for {{ d.name }}. That also survives forwarding.{% endif %}</p>{% endif %}
-{% if g.pending %}<p class="muted">AEGIS is looking up the name of this sender. You can decide in a few minutes.</p>
+{% if g.decision == "own" and not g.mixed %}<p><b>How to repair:</b> {% if g.repair %}{{ g.repair }}{% else %}let this service sign its mail with DKIM for {{ d.name }}. That also survives forwarding.{% endif %}</p>{% endif %}
+{% if g.mixed and not g.decision and not g.gateway and not g.check and not g.service %}
+{% elif g.pending %}<p class="muted">AEGIS is looking up the name of this sender. You can decide in a few minutes.</p>
 {% else %}<form class="inline" method="post" action="/domains/{{ d.name }}/senders"><input type="hidden" name="sender" value="{{ g.sender }}">
 {% if g.decision %}<button class="small" name="decision" value="undo" aria-label="Undo the decision for {{ g.sender }}">Undo</button><small>Decided by {{ g.by }}</small>
 {% elif g.gateway %}<button class="small" name="decision" value="own" aria-label="It sends for us: {{ g.sender }}">It sends for us</button><small>Recognised by its server name</small>
 {% elif g.check %}<button class="small" name="decision" value="gateway" aria-label="It only checks our mail: {{ g.sender }}">It only checks our mail</button><button class="small" name="decision" value="own" aria-label="It sends for us: {{ g.sender }}">It sends for us</button>
+{% elif g.mixed %}<button class="small" name="decision" value="gateway" aria-label="It only checks our mail: {{ g.sender }}">It only checks our mail</button>
 {% else %}{% for key, label in choices.items() %}<button class="small" name="decision" value="{{ key }}" aria-label="{{ label }}: {{ g.sender }}">{{ label }}</button>{% endfor %}<small>AEGIS guesses: {{ choices[g.guess] }}</small>{% endif %}</form>{% endif %}{% endif %}</li>{% endmacro %}
 {% if senders %}
 <p class="muted">Mail of the last 30 days. Servers of one organisation are shown as one sender.</p>
-{% set ask = senders|selectattr("ask")|list %}{% set check = senders|selectattr("check")|list %}{% set security = senders|selectattr("gateway")|list %}{% set decided = senders|selectattr("decision")|rejectattr("gateway")|list %}
+{% set ask = senders|selectattr("ask")|list %}{% set check = senders|rejectattr("ask")|selectattr("check")|list %}{% set security = senders|rejectattr("ask")|selectattr("gateway")|list %}{% set decided = senders|selectattr("settled")|rejectattr("gateway")|rejectattr("ask")|list %}
 {% if ask %}<h2 id="senders">Is this mail yours?</h2>
-<p>Decide only where mail fails. Your decision changes nothing in DNS, it only tells AEGIS when a stricter policy is safe.</p>
+<p>Decide only where mail fails. A provider that also carries good mail is split by the names in the failing mail. Your decision changes nothing in DNS, it only tells AEGIS when a stricter policy is safe.</p>
 <ul class="senders">{% for g in ask[:5] %}{{ sender_row(g, true) }}{% endfor %}</ul>
 {% if ask|length > 5 %}<details><summary>{{ ask|length - 5 }} more</summary><ul class="senders">{% for g in ask[5:] %}{{ sender_row(g, true) }}{% endfor %}</ul></details>{% endif %}
 {% else %}<p id="senders"><span class="tag good">OK</span> No sender needs a decision.</p>{% endif %}

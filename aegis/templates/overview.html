@@ -27,7 +27,7 @@
 <td>{% set c = changed.get(d.name) %}{% if c %}{{ c.at|ago }}<br><small>{{ outcome(c.outcome|loads) }}</small>{% else %}none seen{% endif %}</td></tr>
 {% endfor %}
 </tbody></table></div>
-<p class="muted">The pass rate includes forged mail, so a low rate can also mean that others misuse the domain.</p>
+<p class="muted">The pass rate includes forged mail, so a low rate can also mean that others misuse the domain. It counts all reports, also from reporters nobody has marked as trusted.</p>
 {% endif %}
 
 {% if waiting %}

@@ -2,7 +2,7 @@
 
 AEGIS is a self-hosted DMARC and DNS security monitor.
 
-**Version 0.15.1 is a test version.** It reads DMARC reports from existing mailboxes without changing them, checks the DNS of your domains every hour and shows what to fix. It compares the reports for 14 days after each change and can send alerts by email, also when a working sender starts to fail or a new sender fails. It shows the way of your mail over the sending networks to the receivers, explains each finding, lets you sort the senders and tells you when a stricter DMARC policy is safe. Other people can add their own domains after they prove control of them.
+**Version 0.16.0 is a test version.** It reads DMARC reports from existing mailboxes without changing them, checks the DNS of your domains every hour and shows what to fix. It compares the reports for 14 days after each change and can send alerts by email, also when a working sender starts to fail, a new sender fails, or somebody changes an important DNS record. It shows the way of your mail over the sending networks to the receivers, explains each finding, lets you sort the senders and tells you when a stricter DMARC policy is safe. Other people can add their own domains after they prove control of them.
 
 ## Start
 
@@ -56,7 +56,7 @@ Add a domain on the overview. AEGIS then checks it every hour and answers four q
 | Forgery | DMARC record, its policy and report addresses |
 | Mail | SPF, DKIM keys in use, mail servers, MTA-STS, and whether today's SPF still covers the senders of the last 30 days |
 | Names | Aliases and SPF entries that lead to names others could take over |
-| DNS | Name servers and DNSSEC |
+| DNS | Name servers and DNSSEC, and changes of them |
 
 For SPF, the DNS page shows how many of the ten allowed DNS lookups the record needs and which entries use them, including the entries inside an include. AEGIS also checks the other limits of RFC 7208: one record per name, at most two lookups without a result, at most ten servers behind an mx entry, no entry that leads back to itself, no duplicate modifiers, no entries after `all`, and no `ptr`. It mentions when the TXT records of the name are larger than the standard advises.
 
@@ -68,15 +68,17 @@ AEGIS never changes DNS. If something could not be checked, the column says so a
 
 After a change of DMARC, SPF or DKIM, AEGIS compares the reports before and after it for 14 days. It reports senders whose mail passes less often or is newly blocked.
 
+**Some changes need your confirmation.** When the name servers, mail servers or the DNSSEC entry (DS) change, or the DMARC policy becomes weaker, AEGIS raises a problem and sends an alert, because somebody who takes over a domain would do the same. It stays open until a person selects **We made this change** on the page of the domain or the old value is back. Confirm a planned change after you made it.
+
 ## Tighten the DMARC policy
 
 The page of a domain shows the next step for its policy and what is still missing.
 
 1. AEGIS groups the senders of the last 30 days by the organisation that runs the servers. A server name counts only if it leads back to the same address.
-2. Where mail fails, decide whether the sender is yours, forwards your mail or is not yours. AEGIS shows what the reports suggest. The decision changes nothing in DNS.
+2. Where mail fails, decide whether the sender is yours, forwards your mail or is not yours. AEGIS shows what the reports suggest. The decision changes nothing in DNS. If other mail of the same provider passes, AEGIS splits the failing part by From domain, signing domain and technical sender and asks about each part of 20 mails or more. Otherwise a large provider such as Microsoft 365 could hide a failing service.
 3. AEGIS calls the next policy ready when reports cover 30 days under the present one, no decision is open, your own senders pass, and no serious finding or recent change is in the way. It shows the record to publish and how much mail the step would have affected.
 
-Anybody can send forged reports to a public report address. AEGIS therefore calls no policy ready until an administrator has confirmed on the page of the mailbox that its reporters look right.
+Anybody can send forged reports to a public report address. Findings, alerts, **Try a change** and the policy advice therefore use only reports from reporters that an administrator trusts. Choose them on the page of the mailbox. Until then, AEGIS judges only DNS and says so. The pages with senders and reports show everything and mark what comes only from other reporters.
 
 Tell AEGIS on the same page what the domain is used for, because this decides the goal:
 
@@ -96,7 +98,7 @@ If a security service checks your mail and hands it back to Microsoft 365, Micro
 
 ## Email alerts
 
-Enter your mail server under **Settings**. AEGIS sends a test message and saves the settings only if the server accepts it. The first message lists all open critical and high problems. After that, AEGIS writes only when a problem is new, gets worse or is resolved, when a mailbox can no longer be read, and before the Entra certificate expires.
+Enter your mail server under **Settings**. AEGIS sends a test message and saves the settings only if the server accepts it. The first message lists all open critical and high problems. After that, AEGIS writes only when a problem is new, gets worse or is resolved, when a mailbox can no longer be read, when no reporter of a mailbox is trusted, and before the Entra certificate expires.
 
 ## Users
 

@@ -4,6 +4,7 @@ import json
 
 import pytest
 import servers
+from conftest import connect_mailbox
 
 from aegis import alerts, net, sync
 from aegis.connectors import graph
@@ -139,3 +140,35 @@ def test_missing_starttls_is_refused(smtp):
     with pytest.raises(StepError, match="does not offer"):
         alerts.send(config(smtp, security="starttls"), "a@example.com", "s", "t")
     assert smtp.mails == []
+
+
+def test_a_further_change_is_not_called_resolved(store, smtp):
+    alerts.save(store, config(smtp))
+    alerter = alerts.Alerter(store)
+    finding(store, "change-ns:1")
+    alerter.run()
+    with store.db() as db:
+        db.execute("DELETE FROM findings")
+    finding(store, "change-ns:2", confirmed=False)
+    alerter.run()
+    finding(store, "change-ns:2")
+    alerter.run()
+    assert len(smtp.mails) == 2 and "RESOLVED" not in read(smtp.mails[1])[1]
+    with store.db() as db:
+        db.execute("DELETE FROM findings")
+    alerter.run()
+    assert "RESOLVED" in read(smtp.mails[2])[1]
+
+
+def test_mailbox_without_a_trusted_reporter_is_announced(store):
+    now = alerts.now()
+    connect_mailbox(store)
+    sync.add_domain(store, D)
+    with store.db() as db:
+        db.execute("UPDATE mailboxes SET trusted=0")
+        assert not alerts.system_items(store)
+        sync.save_report(db, 1, D, {"policy_domain": D, "org": "r", "report_id": "1", "begin": now - 9, "end": now, "policy": {}, "records": []})
+    assert [i["key"] for i in alerts.system_items(store)] == ["mailbox-trust:1"]
+    with store.db() as db:
+        db.execute("INSERT INTO reporters VALUES (1,'r','')")
+    assert not alerts.system_items(store)

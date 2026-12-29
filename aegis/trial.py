@@ -9,7 +9,7 @@ from . import checks, senders, spf
 from .checks import tags
 from .dnsclient import Answer, is_name, registrable, within
 from .monitor import gather
-from .store import now
+from .store import TRUSTED, now
 
 KINDS = ("DMARC", "SPF", "DKIM", "MX")
 MAX_PAIRS = 50000
@@ -74,9 +74,10 @@ def effect(db, domain, kind, name, before, after, old_record, new_record) -> dic
     rows = []
     for r in db.execute("SELECT x.ip, h.name AS host, coalesce(x.header_from, r.policy_domain) AS sender, x.dkim, x.spf, x.dkim_aligned, "
                         "x.spf_aligned, sum(x.count) AS mails FROM records x JOIN reports r ON r.id=x.report LEFT JOIN hosts h ON h.ip=x.ip "
-                        "WHERE r.domain=? AND r.end>=? GROUP BY 1, 3, 4, 5, 6, 7", (domain, now() - senders.MONTH)):
+                        f"WHERE r.domain=? AND r.end>=? AND {TRUSTED} GROUP BY 1, 3, 4, 5, 6, 7", (domain, now() - senders.MONTH)):
         entries = {k: [{**e, "domain": e["domain"].lower().rstrip(".")} for e in json.loads(r[k] or "[]") if e.get("domain")]
                    for k in ("dkim", "spf")}
+        entries["raw"] = {"header_from": senders.clean(r["sender"]), "dkim": r["dkim"], "spf": r["spf"]}
         entries["spf"] = [e for e in entries["spf"] if is_name(e["domain"]) and aligned(e["domain"], r["sender"], False)]
         rows.append({**dict(r), **entries})
     changes = _spf_changes(rows, domain, before, after) if kind in ("SPF", "MX") else {}
@@ -84,7 +85,7 @@ def effect(db, domain, kind, name, before, after, old_record, new_record) -> dic
     modes = {t: (old.get(t, "r").lower() == "s", new.get(t, "r").lower() == "s") for t in ("adkim", "aspf")} if kind == "DMARC" else {}
     total = {"mails": 0, "before": 0, "after": 0, "unclear": 0}
     moved = defaultdict(lambda: [0, 0])  # sender -> mails lost, mails gained
-    failing = defaultdict(int)
+    failing = defaultdict(list)
     for r in rows:
         dkim, by_spf, unclear = bool(r["dkim_aligned"]), bool(r["spf_aligned"]), False
         passed = dkim or by_spf
@@ -115,16 +116,18 @@ def effect(db, domain, kind, name, before, after, old_record, new_record) -> dic
         if passed != still:
             moved[key][still] += r["mails"]
         if not still:
-            failing[key] += r["mails"]
-    decided = {g["sender"]: "gateway" if g["gateway"] else g["decision"] for g in senders.groups(db, domain)}
+            failing[key].append((r["mails"], r["raw"]))
+    known = {g["sender"]: g for g in senders.groups(db, domain, only_trusted=True)}
+    decided = {k: "gateway" if g["gateway"] else g["decision"] for k, g in known.items()}
 
     def listed(side):
         found = [{"sender": k, "mails": v[side], "decision": decided.get(k, "")} for k, v in moved.items() if v[side]]
         return sorted(found, key=lambda s: -s["mails"])
 
     lost = defaultdict(int)
-    for key, mails in failing.items():
-        lost[decided.get(key) or "open"] += mails
+    for key, rows in failing.items():
+        for mails, raw in rows:
+            lost[key in known and senders.role_of(known[key], raw, registrable(domain)) or "open"] += mails
     return {**total, "lost": listed(0), "gained": listed(1), "failing": dict(lost)}
 
 
@@ -185,8 +188,8 @@ def _verdict(r) -> tuple[str, str]:
     if r["doubts"]:
         return "warn", "No harm was found, but not everything could be checked."
     if not mail["mails"]:
-        return "warn", "The record looks right, but there are no reports to test it against."
-    return "good", "No harm was found in the mail of the last 30 days."
+        return "warn", "The record looks right, but there are no trusted reports to test it against."
+    return "good", "No harm was found in the mail that trusted reporters saw in the last 30 days."
 
 
 def choices(records, domain) -> list[dict]:

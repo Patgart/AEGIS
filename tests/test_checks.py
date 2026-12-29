@@ -209,7 +209,7 @@ def test_dkim_key_missing_only_when_still_in_use(server):
 
 def test_reports_stopped(server):
     r = Reports(latest=NOW - 6 * 86400, days=20, mailbox_ok=True)
-    assert found(run(server, r)) == {"reports-stopped": "medium"}
+    assert found(run(server, r)) == {"reports-stopped": "high"}
     r.mailbox_ok = False
     assert found(run(server, r)) == {}
 

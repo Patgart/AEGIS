@@ -15,6 +15,7 @@ from .web_fetch import FetchError, fetch
 
 AREAS = ("forgery", "mail", "names", "dns")
 SEVERITIES = ("critical", "high", "medium")
+UNTRUSTED = "AEGIS has reports about your mail, but none from a reporter that an administrator trusts. Anybody can forge a report, so it does not judge your mail yet."
 MIN_MAILS = 20  # fewer mails than this from one sender never raise an alarm
 MAX_NAMES = 200
 MAX_SELECTORS = 50
@@ -42,7 +43,7 @@ class Selector:
 
 @dataclass
 class Reports:
-    """What the stored reports say about the last 30 days."""
+    """What the trusted reports say about the last 30 days."""
 
     senders: list = field(default_factory=list)
     selectors: list = field(default_factory=list)
@@ -53,6 +54,8 @@ class Reports:
     address: str = ""  # a connected mailbox, for the proposed record
     addresses: tuple = ()  # all connected mailboxes
     complete: bool = False  # every mailbox was read completely since this domain was added
+    received: bool = False  # any report was stored, trusted or not
+    untrusted: str = ""  # set when there are reports, but no trusted one
     stale: str = ""  # why the results about mail are out of date
 
 
@@ -141,6 +144,8 @@ def _dmarc(r, dns, domain, reports):
         source, record, certain = _inherited(dns, domain)
         if not certain:
             return r.doubt("forgery", "A DMARC record above this domain could not be read.")
+        if record:  # a change there also changes the protection of this domain
+            r.records.append(("DMARC", f"_dmarc.{source}", [record]))
     if not record:
         lookalike = [v for v in answer.values if "dmarc" in v.lower()]
         text = "Nothing asks receivers to stop forged mail, and no reports are sent."
@@ -223,7 +228,7 @@ def _second(dns, domain, address) -> tuple[str, str]:
 def _report_addresses(r, dns, domain, rua, reports):
     targets, ours = _targets(rua), reports.address
     second, permission = _second(dns, domain, ours) if ours else ("", "")
-    if targets and ours and reports.complete and not reports.latest and not {t.lower() for t in targets} & {a.lower() for a in reports.addresses}:
+    if targets and ours and reports.complete and not reports.received and not {t.lower() for t in targets} & {a.lower() for a in reports.addresses}:
         longer = re.sub(r"(rua\s*=\s*[^;]*[^;\s])", lambda m: f"{m[1]},mailto:{ours}", r.facts["dmarc"]["record"], count=1, flags=re.I)
         r.add("rua-elsewhere", "forgery", "medium", "AEGIS receives no reports for this domain",
               f"The DMARC record sends them to {', '.join(targets[:3])}, but AEGIS reads {ours}.",
@@ -353,9 +358,11 @@ def _mta_sts(r, dns, domain, hosts, get):
 # --- today's DNS against the mail that was really sent -----------------------------------------
 
 def _senders(r, dns, domain, reports, now):
-    r.facts["reports"] = {"days": reports.days, "senders": len(reports.senders)}
+    r.facts["reports"] = {"days": reports.days, "senders": len(reports.senders), "untrusted": bool(reports.untrusted)}
     if reports.stale:
         r.doubt("mail", reports.stale)
+    if reports.untrusted:
+        r.doubt("mail", reports.untrusted)
     missed, unsure = [], 0
     for s in sorted(reports.senders, key=lambda s: -s.mails)[:300]:
         if s.mails < MIN_MAILS or not s.spf_domains:
@@ -376,7 +383,8 @@ def _senders(r, dns, domain, reports, now):
               " that passed in the last 30 days",
               f"{listed}{more}. " + ("Some of this mail has no DKIM signature of your domain and now fails DMARC."
                                      if alone else "The mail still passes DMARC through DKIM."),
-              "If this sender is yours, add it to SPF again. If you removed it on purpose, no action is needed.")
+              "Add it to SPF again only if you know this server and it sends for you. Whoever runs a server in your SPF record can send as you. "
+              "If you removed it on purpose, no action is needed.")
     r.facts["dkim"] = {}
     for s in reports.selectors[:MAX_SELECTORS]:
         answer = dns.get(s.name, "TXT")
@@ -396,7 +404,7 @@ def _senders(r, dns, domain, reports, now):
                       f"The key {s.name} has {bits} bits. At least 1024 are required, 2048 are recommended.",
                       "Create a new key with 2048 bits in the system that signs this mail and publish it.")
     if reports.latest and reports.mailbox_ok and reports.days >= 15 and now - reports.latest > 5 * 86400:
-        r.add("reports-stopped", "mail", "medium", "DMARC reports have stopped",
+        r.add("reports-stopped", "mail", "high", "DMARC reports have stopped",
               f"The latest report ended {(now - reports.latest) // 86400} days ago. Before, reports came almost daily.",
               "Check the rua address in the DMARC record and whether the mailbox still receives mail.")
 

@@ -25,12 +25,12 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.middleware.sessions import SessionMiddleware
 
-from . import __version__, alerts, chart, checks, claims, codes, explain, flow, origin, senders, sync, trial
+from . import __version__, alerts, chart, checks, claims, codes, explain, flow, origin, senders, sync, trial, watch
 from .connectors.base import StepError
 from .connectors.graph import new_certificate
 from .dnsclient import clean_domain
 from .monitor import Monitor, valid_extra
-from .store import Store, now
+from .store import CHOSEN, Store, now
 
 log = logging.getLogger("aegis")
 HERE = Path(__file__).parent
@@ -642,13 +642,15 @@ def create_app(data_dir=None, secrets_dir=None) -> FastAPI:
         secret = store.decrypt(row["secret"])
         with store.db() as db:
             found = db.execute(
-                f"SELECT r.org, r.sent_by, count(*) AS n, sum(coalesce(r.auth='pass', 0)) AS proven, {senders.TRUSTED} AS trusted, "
-                "sum((SELECT coalesce(sum(count), 0) FROM records WHERE report=r.id)) AS mails "
+                f"SELECT r.org, r.sent_by, count(*) AS n, sum(coalesce(r.auth='pass', 0)) AS proven, {CHOSEN} AS trusted, "
+                "sum((SELECT coalesce(sum(count), 0) FROM records WHERE report=r.id)) AS mails, "
+                f"sum(CASE WHEN {senders.TRUSTED} THEN (SELECT coalesce(sum(count), 0) FROM records WHERE report=r.id) ELSE 0 END) AS counted, "
+                f"sum({CHOSEN} AND NOT {senders.TRUSTED}) AS refused "
                 "FROM reports r WHERE r.mailbox_id=? AND r.end>=? GROUP BY r.org, r.sent_by ORDER BY mails DESC, r.org LIMIT 500",
                 (mailbox_id, now() - 30 * 86400)).fetchall()
         reporters = [{**dict(r), "value": json.dumps([r["org"], r["sent_by"] or ""])} for r in found]
         mails = sum(r["mails"] for r in reporters)
-        covered = sum(r["mails"] for r in reporters if r["trusted"]) / mails if mails else 0
+        covered = sum(r["counted"] for r in reporters) / mails if mails else 0
         return page(request, "mailbox.html", m=row, reporters=reporters, covered=covered, c=config, script=script(row["kind"], config),
                     cert=public(secret) if row["kind"] == "graph" else None, stats=stats(mailbox_id),
                     refresh=bool(row["progress"]))
@@ -710,6 +712,8 @@ def create_app(data_dir=None, secrets_dir=None) -> FastAPI:
         if confirm != "yes":
             raise HTTPException(400, "Tick the box to confirm the removal.")
         with store.db() as db:
+            # Its reports stay, and forged ones must not become trusted by losing their mailbox.
+            db.execute(f"UPDATE reports AS r SET vouched={senders.TRUSTED} WHERE mailbox_id=?", (mailbox_id,))
             db.execute("DELETE FROM mailboxes WHERE id=?", (mailbox_id,))
         return go("/")
 
@@ -843,7 +847,7 @@ def create_app(data_dir=None, secrets_dir=None) -> FastAPI:
             again = senders.returned(db, name).get(name, (0, 0))
         return domain_page(request, row, "overview", current, findings=findings, step=step, ask=sum(g["ask"] for g in found),
                            mails=sum(g["mails"] for g in found) - again[0], passed=sum(g["passed"] for g in found) - again[1],
-                           again=again[0], uses=senders.USES)
+                           again=again[0], uses=senders.USES, untrusted=sum(g["untrusted"] for g in found))
 
     @app.post("/domains/{name}/use")
     def save_use(name: str, use: Annotated[str, Form()], me=Depends(user)):
@@ -861,6 +865,20 @@ def create_app(data_dir=None, secrets_dir=None) -> FastAPI:
         with store.db() as db:
             db.execute("UPDATE dns_changes SET note=?, note_by=? WHERE id=? AND domain=?", (note, me["name"] if note else "", change, name))
         return go(f"/domains/{name}/dns#changes")
+
+    @app.post("/domains/{name}/changes/confirm")
+    def confirm_change(name: str, change: Annotated[int, Form()], me=Depends(user)):
+        """Somebody meant this change. Earlier steps of the same record belong to it, later ones do not."""
+        domain(name, me)
+        with store.db() as db:
+            row = db.execute("SELECT kind, name FROM dns_changes WHERE id=? AND domain=?", (change, name)).fetchone()
+            if row is None or row["kind"] not in watch.CRUCIAL:
+                raise HTTPException(404, "This change does not exist.")
+            db.execute("UPDATE dns_changes SET confirmed_by=? WHERE domain=? AND kind=? AND name=? AND id<=? AND confirmed_by IS NULL",
+                       (me["name"], name, row["kind"], row["name"], change))
+            db.execute("DELETE FROM findings WHERE domain=? AND key=?", (name, f"{watch.CRUCIAL[row['kind']][0]}:{change}"))
+        monitor.request(name)
+        return go(f"/domains/{name}")
 
     @app.get("/domains/{name}/senders")
     def show_senders(request: Request, name: str, me=Depends(user)):
@@ -980,7 +998,7 @@ def create_app(data_dir=None, secrets_dir=None) -> FastAPI:
     def decide_sender(name: str, sender: Annotated[str, Form()], decision: Annotated[str, Form()], me=Depends(user)):
         domain(name, me)
         with store.db() as db:
-            if decision in senders.DECISIONS and any(g["sender"] == sender for g in senders.groups(db, name)):
+            if decision in senders.DECISIONS and any(sender in (g["sender"], *(p["key"] for p in g["parts"])) for g in senders.groups(db, name)):
                 db.execute("INSERT OR REPLACE INTO decisions VALUES (?,?,?,?,?)", (name, sender, decision, me["name"], now()))
             elif decision == "undo":
                 db.execute("DELETE FROM decisions WHERE domain=? AND sender=?", (name, sender))

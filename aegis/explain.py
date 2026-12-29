@@ -64,6 +64,14 @@ WHY = {
                        "slowly become out of date.",
     "watch": "The change was probably meant to help, but some mail now fails that passed before. If it is yours, receivers may put it "
              "into spam or refuse it.",
+    "change-ns": "Whoever runs the name servers can redirect your website and your mail and can prove to others that the domain is theirs. "
+                 "This is the first step when a domain is stolen, but also a normal step when you change the provider.",
+    "change-mx": "Whoever runs the mail servers can read mail to you, also the links that reset passwords. A normal reason is a new mail "
+                 "provider or mail security service.",
+    "change-ds": "Without the right entry, receivers no longer notice forged DNS answers, or they treat the whole domain as if it did not "
+                 "exist. A normal reason is a new key or a new DNS provider.",
+    "change-dmarc": "A weaker policy lets more forged mail with your domain in the From line reach its readers. Attackers who get into a DNS "
+                    "account do this first, but it can also be a step back that you chose.",
     "dead": "A record that leads to a name nobody controls is an open door. Whoever gets that name can publish a website, receive "
             "mail or send mail in your name, depending on the record. If the name cannot be taken over, the record is only a leftover.",
     "ns-single": "The name server answers where your mail and website are. While it is down or unreachable, nobody finds either.",
@@ -80,7 +88,7 @@ def why(key: str) -> str:
 
 # (area, check, findings that belong to it, record kinds it reads, what it means)
 POINTS = (
-    ("forgery", "DMARC policy", ("dmarc-multiple", "dmarc-missing", "dmarc-invalid", "dmarc-none", "dmarc-testing"), ("DMARC",),
+    ("forgery", "DMARC policy", ("dmarc-multiple", "dmarc-missing", "dmarc-invalid", "dmarc-none", "dmarc-testing", "change-dmarc"), ("DMARC",),
      "DMARC tells receivers what to do with mail that uses your domain in the From line without permission: none only reports it, "
      "quarantine puts it into spam, reject refuses it. A mail passes when SPF or DKIM succeeds for your own domain."),
     ("forgery", "Subdomains", ("dmarc-subdomains",), ("DMARC",),
@@ -88,7 +96,7 @@ POINTS = (
     ("forgery", "Report addresses", ("rua-missing", "rua-permission", "rua-elsewhere"), ("DMARC",),
      "Receivers send daily summaries to the rua address. They show who sends as your domain and are the basis for everything AEGIS "
      "says about your mail. An address at another domain needs a permission record there."),
-    ("mail", "Mail servers", ("mx-dead", "dead:mx"), ("MX",),
+    ("mail", "Mail servers", ("mx-dead", "dead:mx", "change-mx"), ("MX",),
      "MX records name the servers that receive your mail. AEGIS checks that each has an address."),
     ("mail", "SPF record", ("spf-multiple", "spf-missing", "spf-syntax", "spf-lookups", "spf-include", "spf-all", "spf-void", "spf-mx", "spf-ptr",
                             "spf-ignored"), ("SPF",),
@@ -113,9 +121,9 @@ POINTS = (
     ("names", "Names lead to living targets", ("dead",), (),
      "An alias (CNAME) or SPF entry can lead to a service you no longer use. If somebody else can get that name, they control yours. "
      "AEGIS checks the names in your reports, common names and the ones you add."),
-    ("dns", "Name servers", ("no-domain", "ns-single", "dead:ns"), ("NS",),
+    ("dns", "Name servers", ("no-domain", "ns-single", "dead:ns", "change-ns"), ("NS",),
      "Name servers answer all questions about your domain. There should be at least two, and each must exist."),
-    ("dns", "DNSSEC", ("dnssec-broken", "dnssec-expiring"), ("DS",),
+    ("dns", "DNSSEC", ("dnssec-broken", "dnssec-expiring", "change-ds"), ("DS",),
      "DNSSEC signs DNS answers, so that nobody can forge them on the way, for example to redirect your mail. It is optional. "
      "Once it is switched on, wrong or expired signatures make the domain unreachable."),
     ("dns", "CAA", (), ("CAA",),
@@ -169,6 +177,8 @@ def points(state, findings, records) -> list[dict]:
 def _no_evidence(title, facts) -> str:
     """These checks need reports. Without them, nothing can be called good."""
     seen = facts.get("reports", {})
+    if title in ("SPF covers your senders", "DKIM keys", "Reports arrive", "Mail keeps passing") and seen.get("untrusted"):
+        return "No trusted reporter yet"
     if title == "SPF covers your senders" and not seen.get("senders"):
         return "No sender seen yet"
     if title == "DKIM keys" and not facts.get("dkim"):

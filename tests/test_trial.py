@@ -1,7 +1,7 @@
 import time
 
 import pytest
-from conftest import connect_mailbox
+from conftest import connect_mailbox, trusted_report
 from dnsserver import DnsServer, healthy
 
 from aegis import sync, trial
@@ -14,7 +14,7 @@ def report(store, ip, mails, dkim=(), spf=(), sender=D):
     end = int(time.time()) - 86400
     good = [any(d == D or d.endswith("." + D) for d, *_, r in side if r == "pass") for side in (dkim, spf)]
     with store.db() as db:
-        sync.save_report(db, None, D, {
+        trusted_report(db, D, {
             "policy_domain": D, "org": "r", "report_id": ip, "begin": end - 86399, "end": end, "policy": {"p": "none"},
             "records": [{"ip": ip, "count": mails, "disposition": "none", "dkim_aligned": good[0], "spf_aligned": good[1], "header_from": sender,
                          "dkim": [{"domain": d, "selector": s, "result": r} for d, s, r in dkim],

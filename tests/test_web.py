@@ -3,6 +3,7 @@ import re
 import time
 
 import pytest
+from conftest import trusted_report
 from dnsserver import DnsServer, healthy
 from fastapi.testclient import TestClient
 
@@ -159,7 +160,7 @@ def test_report_text_is_escaped(admin):
     sync.add_domain(store, "example.com")
     now = web.now()
     with store.db() as db:
-        sync.save_report(db, None, "example.com", {
+        trusted_report(db, "example.com", {
             "policy_domain": "example.com", "org": "<script>alert(1)</script>", "report_id": "1", "begin": now - 9, "end": now,
             "policy": {"p": "<b>"}, "records": [{"ip": "<i>", "count": 4, "disposition": None, "dkim_aligned": True,
                                                  "spf_aligned": False, "header_from": None, "dkim": [], "spf": []}]})
@@ -202,7 +203,7 @@ def test_senders_as_a_file(admin):
     store, now = admin.app_.state.store, web.now()
     sync.add_domain(store, "example.com")
     with store.db() as db:
-        sync.save_report(db, None, "example.com", {
+        trusted_report(db, "example.com", {
             "policy_domain": "example.com", "org": "r", "report_id": "1", "begin": now - 9, "end": now, "policy": {"p": "none"}, "records": [
                 {"ip": ip, "count": 4, "disposition": None, "dkim_aligned": True, "spf_aligned": False, "header_from": None, "dkim": [], "spf": []}
                 for ip in ("8.8.8.8", "=1+1")]})
@@ -216,7 +217,7 @@ def test_use_comments_and_report_search(admin):
     sync.add_domain(store, "example.com")
     with store.db() as db:
         for org, ip, ok in (("Alpha", "8.8.8.8", True), ("Beta", "9.9.9.9", False)):
-            sync.save_report(db, None, "example.com", {
+            trusted_report(db, "example.com", {
                 "policy_domain": "example.com", "org": org, "report_id": org, "begin": now - 9, "end": now, "policy": {"p": "none"}, "records": [
                     {"ip": ip, "count": 4, "disposition": None, "dkim_aligned": ok, "spf_aligned": False, "header_from": None, "dkim": [], "spf": []}]})
         db.execute("INSERT INTO dns_changes (domain, kind, name, old, new, at) VALUES ('example.com','SPF','example.com','[]','[]',?)", (now,))
@@ -248,3 +249,69 @@ def test_alert_settings(admin, monkeypatch):
     assert admin.post("/settings/alerts", data={**good, "password": "", "server": "evil.example"}).status_code == 400
     assert sent == [("mail-secret", "b@example.com")] * 2
     assert ">Off<" in admin.post("/settings/alerts/off").text
+
+
+def test_removed_mailbox_does_not_make_reports_trusted(admin):
+    store, now = admin.app_.state.store, web.now()
+    sync.add_domain(store, "example.com")
+    admin.post("/mailboxes", data=EWS)
+
+    def save(mailbox, org):
+        with store.db() as db:
+            sync.save_report(db, mailbox, "example.com", {
+                "policy_domain": "example.com", "org": org, "report_id": org, "begin": now - 9, "end": now, "policy": {"p": "none"}, "sent_by": org,
+                "records": [{"ip": "8.8.8.8" if org == "good" else "7.7.7.7", "count": 40, "disposition": None, "dkim_aligned": True, "spf_aligned": False, "header_from": None,
+                             "dkim": [], "spf": []}]})
+
+    def trusted():
+        with store.db() as db:
+            return {r[0] for r in db.execute(f"SELECT org FROM reports r WHERE {web.senders.TRUSTED}")}
+
+    save(1, "good")
+    save(1, "bad")
+    admin.post("/mailboxes/1/reporters", data={"shown": ['["good", "good"]'], "reporter": ['["good", "good"]']})
+    assert trusted() == {"good"}
+    admin.post("/mailboxes/1/delete", data={"confirm": "yes"})
+    assert trusted() == {"good"}
+    admin.post("/mailboxes", data=EWS)
+    save(1, "bad")  # read again by the new connection
+    admin.post("/mailboxes/1/trust", data={"trusted": "yes"})
+    assert trusted() == {"good", "bad"}
+
+
+def test_change_is_confirmed_on_the_page(admin):
+    store, now = admin.app_.state.store, web.now()
+    sync.add_domain(store, "example.com")
+    admin.post("/domains/example.com/check")
+    wait_for(admin, "/domains/example.com/dns", "Records")
+    with store.db() as db:
+        old = db.execute("SELECT value FROM dns_records WHERE kind='MX'").fetchone()[0]
+        db.executemany("INSERT INTO dns_changes (domain, kind, name, old, new, at) VALUES ('example.com',?,'example.com','[\"10 old.example.com\"]',?,?)",
+                       [("MX", old, now), ("SPF", "[]", now)])
+    admin.post("/domains/example.com/check")
+    wait_for(admin, "/domains/example.com", "We made this change")
+    assert "The mail servers changed" in admin.get("/").text
+    assert admin.post("/domains/example.com/changes/confirm", data={"change": 2}).status_code == 404
+    assert "We made this change" not in admin.post("/domains/example.com/changes/confirm", data={"change": 1}).text
+    assert "Confirmed by" in admin.get("/domains/example.com/dns").text
+
+
+def test_parts_of_a_large_provider_are_decided_on_the_page(admin):
+    store, now = admin.app_.state.store, web.now()
+    sync.add_domain(store, "example.com")
+    with store.db() as db:
+        trusted_report(db, "example.com", {
+            "policy_domain": "example.com", "org": "r", "report_id": "1", "begin": now - 9, "end": now, "policy": {"p": "none"}, "records": [
+                {"ip": "8.8.8.8", "count": n, "disposition": None, "dkim_aligned": ok, "spf_aligned": False, "header_from": name, "dkim": [], "spf": []}
+                for n, ok, name in ((150000, True, "example.com"), (2250, False, "invoices.example.com"), (30, False, "<i>|x"))]})
+        db.execute("INSERT INTO hosts VALUES ('8.8.8.8','',?)", (now + 9999,))
+    page = "/domains/example.com/senders"
+    text = admin.get(page).text
+    assert "From invoices.example.com" in text and "2,250 mails fail" in text and "<i>" not in text and "Not decided" in text
+    for key in ("8.8.8.0/24|invoices.example.com||", "8.8.8.0/24|||"):
+        assert f'value="{key}"' in text
+        assert admin.post(page, data={"sender": key, "decision": "foreign"}).status_code == 200
+    assert "No sender needs a decision" in (text := admin.get(page).text) and "1 sender you decided about" in text
+    admin.post(page, data={"sender": key, "decision": "undo"})
+    assert "Is this mail yours?" in admin.get(page).text
+    assert admin.post(page, data={"sender": "8.8.8.0/24|other||", "decision": "own"}).status_code == 400

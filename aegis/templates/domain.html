@@ -5,7 +5,7 @@
 {% else %}
 <dl class="areas">{% for key, label in (("forgery", "Forgery"), ("mail", "Mail"), ("names", "Names"), ("dns", "DNS")) %}
 {% set a = state.areas.get(key) %}<div><dt><a href="/domains/{{ d.name }}/dns#{{ key }}">{{ label }}</a></dt><dd>{{ area(a) }}{% for reason in a.reasons if not state.internal %}<br><small>{{ reason }}</small>{% endfor %}</dd></div>{% endfor %}</dl>
-{% if mails %}<p><strong>{{ pct(passed, mails) }}</strong> of {{ "{:,}".format(mails) }} mails in the last 30 days pass DMARC.{% if again %} <small>Another {{ "{:,}".format(again) }} mails are left out, because your mail security service only handed them back to you.</small>{% endif %} <a href="/domains/{{ d.name }}/senders">{% if ask %}{{ ask }} {{ "sender needs" if ask == 1 else "senders need" }} your decision{% else %}See who sends them{% endif %}</a></p>
+{% if mails %}<p><strong>{{ pct(passed, mails) }}</strong> of {{ "{:,}".format(mails) }} mails in the last 30 days pass DMARC.{% if again %} <small>Another {{ "{:,}".format(again) }} mails are left out, because your mail security service only handed them back to you.</small>{% endif %} <a href="/domains/{{ d.name }}/senders">{% if ask %}{{ ask }} {{ "sender needs" if ask == 1 else "senders need" }} your decision{% else %}See who sends them{% endif %}</a>{% if untrusted %}<br><small>{{ "{:,}".format(untrusted) }} of these mails are known only from reporters nobody has marked as trusted. Findings and alerts leave them out.</small>{% endif %}</p>
 {% else %}<p>No reports cover the last 30 days.</p>{% endif %}
 <h2>What to fix</h2>
 {% if findings %}{% if findings|length > 1 %}<p class="muted">Open a line to read why it matters and what to do.</p>{% endif %}
