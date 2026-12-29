@@ -1,0 +1,15 @@
+{% extends "domain_base.html" %}
+{% from "parts.html" import finding, area, outcome, pct %}
+{% block view %}
+{% if me.role == "admin" %}
+{% if members %}<h2>Who can see this domain</h2>
+<ul>{% for m in members %}<li>{{ m.name }}, {{ "proven by DNS" if m.how == "dns" else "approved by an administrator" }}
+<form class="inline" method="post" action="/claims/{{ d.name }}/decide"><input type="hidden" name="person" value="{{ m.id }}"><button class="small" name="decision" value="revoke" aria-label="End access for {{ m.name }}">End access</button></form></li>{% endfor %}</ul>{% endif %}
+<h2>Remove</h2>
+<form class="inline" method="post" action="/domains/{{ d.name }}/delete">
+<label class="check"><input type="checkbox" name="confirm" value="yes" required> Remove this domain and its stored reports. The mailbox is not changed.</label><button class="danger">Remove</button>
+</form>
+{% else %}<h2>Leave</h2>
+<form method="post" action="/claims/{{ d.name }}/remove"><button class="danger">Remove from my domains</button><p class="muted">AEGIS keeps the reports. To see the domain again, you must prove control again.</p></form>
+{% endif %}
+{% endblock %}

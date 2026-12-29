@@ -2,7 +2,7 @@
 
 AEGIS is a self-hosted DMARC and DNS security monitor.
 
-**Version 0.9.0 is a test version.** It reads DMARC reports from existing mailboxes without changing them, checks the DNS of your domains every hour and shows what to fix. It compares the reports for 14 days after each change and can send alerts by email. It shows the way of your mail over the sending networks to the receivers, explains each finding, lets you sort the senders and tells you when a stricter DMARC policy is safe. Other people can add their own domains after they prove control of them.
+**Version 0.15.0 is a test version.** It reads DMARC reports from existing mailboxes without changing them, checks the DNS of your domains every hour and shows what to fix. It compares the reports for 14 days after each change and can send alerts by email, also when a working sender starts to fail or a new sender fails. It shows the way of your mail over the sending networks to the receivers, explains each finding, lets you sort the senders and tells you when a stricter DMARC policy is safe. Other people can add their own domains after they prove control of them.
 
 ## Start
 
@@ -58,9 +58,13 @@ Add a domain on the overview. AEGIS then checks it every hour and answers four q
 | Names | Aliases and SPF entries that lead to names others could take over |
 | DNS | Name servers and DNSSEC |
 
+For SPF, the DNS page shows how many of the ten allowed DNS lookups the record needs and which entries use them, including the entries inside an include. AEGIS also checks the other limits of RFC 7208: one record per name, at most two lookups without a result, at most ten servers behind an mx entry, no entry that leads back to itself, no duplicate modifiers, no entries after `all`, and no `ptr`. It mentions when the TXT records of the name are larger than the standard advises.
+
 AEGIS never changes DNS. If something could not be checked, the column says so and is not shown as good. A change in DNS is listed after AEGIS has seen it twice.
 
 **If your DNS server has an internal version of your domains,** AEGIS says so. Enter public DNS servers under **Settings**.
+
+**If the reports go to an address in another domain,** that domain must allow it with an entry of its own, for example `example.com._report._dmarc.reports.example.net. TXT "v=DMARC1"`. Otherwise receivers send no reports there. AEGIS shows this entry next to each DMARC record it recommends and checks whether it is published.
 
 After a change of DMARC, SPF or DKIM, AEGIS compares the reports before and after it for 14 days. It reports senders whose mail passes less often or is newly blocked.
 
@@ -74,7 +78,17 @@ The page of a domain shows the next step for its policy and what is still missin
 
 Anybody can send forged reports to a public report address. AEGIS therefore calls no policy ready until an administrator has confirmed on the page of the mailbox that its reporters look right.
 
-The waiting times and the warning about mailing lists follow RFC 9989. For domains whose people write to mailing lists, quarantine is a good final policy.
+Tell AEGIS on the same page what the domain is used for, because this decides the goal:
+
+| Use | Goal |
+| --- | --- |
+| People write mail with it | quarantine, because with reject their mail to mailing lists could be lost |
+| Only systems send with it | reject, once every sender signs with DKIM |
+| It never sends mail | reject, without a waiting time |
+
+If a domain does several of these, choose people, and give large systems a subdomain of their own. The goals and the waiting times follow RFC 9989.
+
+If a security service checks your mail and hands it back to Microsoft 365, Microsoft reports the same mail again. AEGIS leaves this second report out of the pass rate.
 
 ## Try a change
 
@@ -92,7 +106,7 @@ Create an invitation link under **Users** and send it to the person yourself. It
 - An **administrator** sees and changes everything, including mailboxes and settings.
 - Every person can turn on alerts about their own domains under **Account**.
 - Everybody can turn on **one-time codes** from an authenticator app under **Account**. This is advisable for administrators.
-- AEGIS does not repeat the proof. When a domain changes hands, end the access on the page of the domain.
+- AEGIS does not repeat the proof. When a domain changes hands, end the access under **Access** on the page of the domain.
 
 Before you invite others, set up HTTPS as described below. Without it, passwords cross the network readable.
 

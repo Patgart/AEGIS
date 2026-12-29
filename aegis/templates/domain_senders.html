@@ -1,0 +1,59 @@
+{% extends "domain_base.html" %}
+{% from "parts.html" import finding, area, outcome, pct %}
+{% block view %}
+{% macro sender_row(g, choose) %}<li><div class="line"><strong>{{ g.sender }}</strong>{% if g.gateway %} <span class="tag info">{{ choices.gateway }}</span>{% elif g.decision %} <span class="tag info">{{ choices[g.decision] }}</span>{% endif %}
+<span class="muted">{{ "{:,}".format(g.mails) }} mails, {{ pct(g.passed, g.mails) }} pass, {{ "{:,}".format(g.failed) }} fail</span></div>
+<small>{{ g.count }} {{ "address" if g.count == 1 else "addresses" }}: {{ g.ips|join(", ") }}{{ " and others" if g.count > 5 }}{% if g.networks %}<br>Network: {{ g.networks|join(", ") }}{% endif %}</small>
+{% if choose %}{% if g.reason %}<p>{{ g.reason }}{% if g.signed %} Signed by {{ g.signed|join(", ") }}.{% endif %}{% if g.envelope %} Technical sender: {{ g.envelope|join(", ") }}.{% endif %}</p>{% endif %}
+{% if g.arc %}<p>Receivers accepted {{ "{:,}".format(g.arc) }} of the failing mails because of a valid ARC seal.</p>{% endif %}
+{% if g.check or g.gateway %}<p>{{ pct(g.microsoft, g.mails) }} of this mail is reported by Microsoft 365{% if g.named %}, and {{ pct(g.home, g.named) }} of the {{ "{:,}".format(g.named) }} mails with a known recipient went to a domain in AEGIS{% endif %}.</p>{% endif %}
+{% if g.gateway %}{% set arriving = g.named and g.home >= 0.5 * g.named %}
+<p>{% if g.service %}This is {{ g.service }}. {% endif %}{% if arriving %}It scans mail that arrives for your people. Your mail server receives the mail, hands it to the service and gets it back. The list has only mail with {{ d.name }} in the From line, so this is mostly mail between your own people.{% else %}It checks your mail and hands it back to your own mail server.{% endif %}</p>
+{% if g.direct %}<p><b>Receivers outside Microsoft 365 also get mail straight from it.</b> That part needs a DKIM signature of {{ d.name }}.</p>{% endif %}
+<p>The service can add a banner or replace links. That breaks the DKIM signature, so this mail needs none, and a failure here does not mean that something is set up wrong.</p>
+{% if g.spf %}<p><b>A pass here does not prove that a mail is genuine.</b> Your SPF record allows the servers of this service, so a forged mail in your name can pass on its way back too. Only the first check, when the mail arrived, can tell.</p>{% endif %}
+<p>Your own mail server decides about this mail. In Microsoft 365, enter the service as a trusted ARC sealer{% if g.sealer %} (<code>{{ g.sealer }}</code>){% endif %}, so that the result of the first check counts. AEGIS cannot see this setting.</p>{% endif %}
+{% if g.decision == "own" %}<p><b>How to repair:</b> {% if g.repair %}{{ g.repair }}{% else %}let this service sign its mail with DKIM for {{ d.name }}. That also survives forwarding.{% endif %}</p>{% endif %}
+{% if g.pending %}<p class="muted">AEGIS is looking up the name of this sender. You can decide in a few minutes.</p>
+{% else %}<form class="inline" method="post" action="/domains/{{ d.name }}/senders"><input type="hidden" name="sender" value="{{ g.sender }}">
+{% if g.decision %}<button class="small" name="decision" value="undo" aria-label="Undo the decision for {{ g.sender }}">Undo</button><small>Decided by {{ g.by }}</small>
+{% elif g.gateway %}<button class="small" name="decision" value="own" aria-label="It sends for us: {{ g.sender }}">It sends for us</button><small>Recognised by its server name</small>
+{% elif g.check %}<button class="small" name="decision" value="gateway" aria-label="It only checks our mail: {{ g.sender }}">It only checks our mail</button><button class="small" name="decision" value="own" aria-label="It sends for us: {{ g.sender }}">It sends for us</button>
+{% else %}{% for key, label in choices.items() %}<button class="small" name="decision" value="{{ key }}" aria-label="{{ label }}: {{ g.sender }}">{{ label }}</button>{% endfor %}<small>AEGIS guesses: {{ choices[g.guess] }}</small>{% endif %}</form>{% endif %}{% endif %}</li>{% endmacro %}
+{% if senders %}
+<p class="muted">Mail of the last 30 days. Servers of one organisation are shown as one sender.</p>
+{% set ask = senders|selectattr("ask")|list %}{% set check = senders|selectattr("check")|list %}{% set security = senders|selectattr("gateway")|list %}{% set decided = senders|selectattr("decision")|rejectattr("gateway")|list %}
+{% if ask %}<h2 id="senders">Is this mail yours?</h2>
+<p>Decide only where mail fails. Your decision changes nothing in DNS, it only tells AEGIS when a stricter policy is safe.</p>
+<ul class="senders">{% for g in ask[:5] %}{{ sender_row(g, true) }}{% endfor %}</ul>
+{% if ask|length > 5 %}<details><summary>{{ ask|length - 5 }} more</summary><ul class="senders">{% for g in ask[5:] %}{{ sender_row(g, true) }}{% endfor %}</ul></details>{% endif %}
+{% else %}<p id="senders"><span class="tag good">OK</span> No sender needs a decision.</p>{% endif %}
+{% if check %}<h2>What does this service do?</h2>
+<p>Its mail passes DMARC only through SPF. A service that delivers to outside receivers needs a DKIM signature of {{ d.name }}, because SPF fails when somebody forwards the mail. A security service that only checks your mail and hands it back to your own mail server needs none.</p>
+<ul class="senders">{% for g in check %}{{ sender_row(g, true) }}{% endfor %}</ul>{% endif %}
+{% if security %}<details class="decided"><summary>Your mail security: {{ security|map(attribute="sender")|join(", ") }}</summary><ul class="senders">{% for g in security %}{{ sender_row(g, true) }}{% endfor %}</ul></details>{% endif %}
+{% if decided %}<details class="decided"><summary>{{ decided|length }} {{ "sender" if decided|length == 1 else "senders" }} you decided about</summary><ul class="senders">{% for g in decided %}{{ sender_row(g, true) }}{% endfor %}</ul></details>{% endif %}
+
+{% if flow %}<h2 id="flow">The way of your mail</h2>
+<p class="legend"><span class="key pass"></span>Passes DMARC <span class="key fail"></span>Fails DMARC <span class="muted note">A thicker line is more mail.</span></p>
+<div class="scroll plot flow"><svg viewBox="0 0 {{ flow.width }} {{ flow.height }}" role="img" aria-label="Mail flow from your domain over the sending networks to the reporters. The table of all senders has the numbers.">
+{% for b in flow.bands %}<path class="{{ b.kind }}" d="{{ b.path }}" stroke-width="{{ b.wide }}"><title>{{ b.tip }}</title></path>{% endfor %}
+{% for t in flow.titles %}<text x="{{ t.x }}" y="12">{{ t.text }}</text>{% endfor %}
+{% for b in flow.boxes %}<g><rect x="{{ b.x + 0.5 }}" y="{{ b.y }}" width="{{ flow.box - 1 }}" height="{{ flow.tall }}" rx="6"/><text class="name" x="{{ b.x + 12 }}" y="{{ b.y + 19 }}">{{ b.label }}</text><text x="{{ b.x + 12 }}" y="{{ b.y + 36 }}">{{ "{:,}".format(b.mails) }} mails, {{ pct(b.passed, b.mails) }} pass</text><title>{{ b.name }}</title></g>{% endfor %}
+</svg></div>{% endif %}
+
+<h2>Senders by network</h2>
+<p><a href="/domains/{{ d.name }}/senders.csv">Download all senders as a CSV file</a></p>
+{% macro inside(n) %}{% for s in n.senders[:20] %}{% set g = known.get(s.sender) %}<li>{{ s.sender }}{% if g and g.gateway %} <span class="tag info">{{ choices.gateway }}</span>{% elif g and g.decision %} <span class="tag info">{{ choices[g.decision] }}</span>{% elif g and g.ask %} <span class="tag warn">Not decided</span>{% endif %}
+<small>{% if n.senders|length > 1 %}{{ "{:,}".format(s.mails) }} {{ "mail" if s.mails == 1 else "mails" }}, {{ pct(s.passed, s.mails) }} pass, {% endif %}{{ s.count }} {{ "address" if s.count == 1 else "addresses" }}: {{ s.ips|join(", ") }}{{ " and others" if s.count > 5 }}</small></li>{% endfor %}
+{% if n.senders|length > 20 %}<li><small>{{ n.senders|length - 20 }} smaller senders are not shown.</small></li>{% endif %}{% endmacro %}
+{% macro table(rows) %}<div class="scroll"><table class="networks"><thead><tr><th>Network</th><th class="num">Mails</th><th class="num">Pass DMARC</th><th class="num">SPF aligned</th><th class="num">DKIM aligned</th></tr></thead><tbody>
+{% for n in rows %}<tr><td><strong>{{ n.name }}</strong><br><small>{% if n.numbers %}{{ n.numbers[:3]|join(", ") }}{% if n.countries %} · {{ n.countries[:3]|join(", ") }}{{ " and others" if n.countries|length > 3 }}{% endif %}{% else %}Not in the list of networks{% endif %}</small>
+<details><summary>{% if n.senders|length == 1 %}{{ n.senders[0].sender }}{% else %}{{ n.senders|length }} senders{% endif %}</summary><ul>{{ inside(n) }}</ul></details></td>
+<td class="num">{{ "{:,}".format(n.mails) }}</td><td class="num">{{ pct(n.passed, n.mails) }}</td><td class="num">{{ pct(n.spf, n.mails) }}</td><td class="num">{{ pct(n.dkim, n.mails) }}</td></tr>{% endfor %}</tbody></table></div>{% endmacro %}
+{{ table(large) }}
+{% if small %}<details><summary>{{ small|length }} smaller {{ "network" if small|length == 1 else "networks" }} with {{ "{:,}".format(small|sum(attribute="mails")) }} mails, {{ pct(small|sum(attribute="passed"), small|sum(attribute="mails")) }} pass</summary>{{ table(small[:100]) }}{% if small|length > 100 %}<p>The 100 largest of them are shown.</p>{% endif %}</details>{% endif %}
+<details><summary>About networks and countries</summary><p>The network is the company that runs the server. It can differ from the sender, for example when a newsletter service rents its servers. The country is where the network uses the address.{% if networks_date %} IP address data is powered by <a href="https://ipinfo.io" rel="noreferrer">IPinfo</a>, as of {{ networks_date }}. AEGIS reads it from a file, so no address leaves your server.{% endif %}</p>
+</details>
+{% else %}<p>No reports cover the last 30 days.</p>{% endif %}
+{% endblock %}

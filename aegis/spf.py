@@ -9,6 +9,7 @@ TERM = re.compile(r"([+?~-]?)(all|include|a|mx|ptr|ip4|ip6|exists)(?::([^/]*(?:/
 MODIFIER = re.compile(r"([a-z][a-z0-9_.-]*)=(.*)", re.I)
 RESULT = {"+": "pass", "": "pass", "-": "fail", "~": "softfail", "?": "neutral"}
 MAX_LOOKUPS = 10
+MAX_VOID = 2  # lookups that find nothing
 
 
 @dataclass
@@ -21,10 +22,14 @@ class Record:
 @functools.lru_cache(maxsize=500)
 def parse(text: str) -> Record:
     """The result is shared, so callers must not change it."""
-    record = Record()
+    record, once = Record(), set()
     for word in text.split()[1:]:
         if m := re.fullmatch(MODIFIER, word):
-            if m[1].lower() == "redirect":
+            if (kind := m[1].lower()) in ("redirect", "exp"):
+                if kind in once or not m[2]:  # each may appear only once
+                    record.bad.append(word)
+                once.add(kind)
+            if kind == "redirect":
                 record.redirect = m[2].lower().rstrip(".")
             continue
         if m := re.match(r"([+?~-]?)(ip4|ip6):(.+)", word, re.I):
@@ -39,6 +44,10 @@ def parse(text: str) -> Record:
         m = re.fullmatch(TERM, word)
         name = m and m[2].lower()
         if not m or name in ("ip4", "ip6") or (name in ("include", "exists")) != bool(m[3]) and name not in ("a", "mx", "ptr"):
+            record.bad.append(word)
+            continue
+        v4, _, v6 = m[4].partition("//")
+        if int(v4.lstrip("/") or 0) > 32 or int(v6 or 0) > 128 or m[4] and name not in ("a", "mx"):
             record.bad.append(word)
             continue
         record.terms.append((m[1], name, (m[3] or "").lower().rstrip("."), m[4]))
@@ -56,37 +65,70 @@ def lookup(dns, name):
     return ("", "multiple") if found else ("", "nxdomain" if answer.status == "nxdomain" else "none")
 
 
+def size(name, texts) -> int:
+    """Bytes of the DNS answer that holds all TXT records of this name."""
+    return 12 + len(name) + 6 + sum(12 + (n := len(t.encode())) + -(-n // 255) for t in texts)
+
+
 @dataclass
 class Tree:
     lookups: int = 0
+    entries: list = field(default_factory=list)  # every entry that needs a lookup: depth, text, lookups (with those inside it), note
     names: list = field(default_factory=list)  # every name another party could control, with its problem
-    bad: list = field(default_factory=list)
+    bad: list = field(default_factory=list)  # (where, entry, reason)
+    void: list = field(default_factory=list)  # entries whose lookup finds nothing
+    crowded: list = field(default_factory=list)  # (name, number of mail servers) of mx entries above the limit
     unknown: bool = False
 
 
 def tree(dns, name, record_text) -> Tree:
-    """Follow includes and redirects of one record."""
+    """Follow includes and redirects of one record. The count is the most a receiver can need, for a server that matches nothing."""
     result = Tree()
 
     def walk(at, text, path):
         record = parse(text)
-        result.bad += [(at, w) for w in record.bad]
-        links = [(m, v or at) for _, m, v, _ in record.terms if m in ("include", "a", "mx", "ptr", "exists")]
-        if record.redirect and not any(m == "all" for _, m, _, _ in record.terms):
-            links.append(("redirect", record.redirect))
-        for mechanism, target in links:
+        result.bad += [(at, w, "") for w in record.bad]
+        end = next((i for i, (_, m, _, _) in enumerate(record.terms) if m == "all"), None)
+        links = [(m, v or at, prefix) for _, m, v, prefix in record.terms[:end] if m in ("include", "a", "mx", "ptr", "exists")]
+        if record.redirect and end is None:
+            links.append(("redirect", record.redirect, ""))
+        for mechanism, target, prefix in links:
             result.lookups += 1
-            if result.lookups > 50 or "%" in target:
+            if result.lookups > 50:
+                return
+            shown = mechanism + ("" if target == at else ("=" if mechanism == "redirect" else ":") + target) + prefix
+            entry = {"depth": len(path) - 1, "text": shown, "lookups": 1, "note": ""}
+            result.entries.append(entry)
+            before = result.lookups
+            if "%" in target or mechanism == "ptr":
                 continue
             if mechanism in ("include", "redirect"):
-                text, problem = lookup(dns, target)
+                inner, problem = lookup(dns, target)
                 result.names.append((target, problem))
-                result.unknown |= problem == "unknown"
-                if text and target not in path:
-                    walk(target, text, path | {target})
-            elif mechanism in ("a", "mx") and target != at:
-                answer = dns.get(target, "MX" if mechanism == "mx" else "A")
-                result.names.append((target, "nxdomain" if answer.status == "nxdomain" else ""))
+                found = problem not in ("none", "nxdomain")
+                if target in path:
+                    result.bad.append((at, shown, "It leads back to itself."))
+                elif inner:
+                    walk(target, inner, path | {target})
+            elif mechanism == "mx":
+                answer = dns.get(target, "MX")
+                found, problem = bool(answer.values) or not answer.known, "" if answer.known else "unknown"
+                if len(answer.values) > MAX_LOOKUPS:
+                    result.crowded.append((target, len(answer.values)))
+                    entry["note"] = f"{len(answer.values)} mail servers, 10 allowed"
+                if target != at:
+                    result.names.append((target, "nxdomain" if answer.status == "nxdomain" else ""))
+            else:
+                addresses, certain = dns.addresses(target)
+                found, problem = bool(addresses) or not certain, "" if addresses or certain else "unknown"
+                if target != at and mechanism == "a":
+                    result.names.append((target, "nxdomain" if dns.get(target, "A").status == "nxdomain" else ""))
+            if problem == "unknown":
+                result.unknown, entry["note"] = True, "could not be read"
+            elif not found:
+                result.void.append(shown)
+                entry["note"] = "finds nothing"
+            entry["lookups"] += result.lookups - before
 
     walk(name, record_text, {name})
     return result

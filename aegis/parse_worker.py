@@ -12,6 +12,7 @@ import re
 import resource
 import struct
 import sys
+from email.utils import parseaddr
 
 MEMORY = 1024 * 1024 * 1024
 MAX_REPORTS = 20
@@ -23,6 +24,13 @@ def limit():
     resource.setrlimit(resource.RLIMIT_FSIZE, (0, 0))
     resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
     resource.setrlimit(resource.RLIMIT_NPROC, (0, 0))
+
+
+def sent_by(message):
+    """The domain in the From line of the mail that carries the report, '' if that is unclear."""
+    lines = message.get_all("From") or []
+    address = parseaddr(str(lines[0]))[1] if len(lines) == 1 else ""
+    return address.rpartition("@")[2].strip().rstrip(".").lower()[:253]
 
 
 def candidates(message):
@@ -64,7 +72,21 @@ def parse(raw):
         except (ParserError, ValueError, KeyError, TypeError, AttributeError) as e:
             text = str(e)
             errors.append("The report has no data rows" if text == "Missing field: 'record'" else text[:300])
-    return {"reports": reports, "errors": errors, "auth": auth_note(message)}
+    auth, address = auth_note(message), sent_by(message)
+    return {"reports": [{**r, "sent_by": address, "auth": auth} for r in reports], "errors": errors, "auth": auth}
+
+
+def recipient(value):
+    """The domain the mail went to. Only a few receivers, such as Microsoft, name it."""
+    return str(value).rpartition("@")[2].strip().rstrip(".").lower()[:253] if value else None
+
+
+def override(reasons):
+    """Why the receiver did not follow the policy. 'arc' means that it accepted a valid ARC seal."""
+    reasons = [(str(r.get("type") or ""), str(r.get("comment") or "")) for r in reasons or []]
+    if any(re.search(r"\barc=pass\b", comment, re.I) for _, comment in reasons):
+        return "arc"
+    return next((kind for kind, _ in reasons if re.fullmatch(r"[a-z_]{1,40}", kind)), None)
 
 
 def slim(report):
@@ -83,6 +105,8 @@ def slim(report):
             "disposition": r["policy_evaluated"].get("disposition"),
             "dkim_aligned": bool(r["alignment"]["dkim"]), "spf_aligned": bool(r["alignment"]["spf"]),
             "header_from": r["identifiers"].get("header_from"),
+            "envelope_to": recipient(r["identifiers"].get("envelope_to")),
+            "override": override(r["policy_evaluated"].get("policy_override_reasons")),
             "dkim": [{k: d.get(k) for k in ("domain", "selector", "result")} for d in r["auth_results"]["dkim"]],
             "spf": [{k: d.get(k) for k in ("domain", "scope", "result")} for d in r["auth_results"]["spf"]],
         })

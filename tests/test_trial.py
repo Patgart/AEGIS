@@ -73,6 +73,12 @@ def test_mx_changes_also_spf(attempt):
     assert {f["key"] for f in attempt("MX", D, "10 missing.new.net")["new"]} >= {"dead:mx:missing.new.net"}
 
 
+def test_report_address_in_another_domain(attempt):
+    r = attempt("DMARC", "_dmarc." + D, "v=DMARC1; p=none; rua=mailto:x@reports.net")
+    assert r["permissions"][0]["record"] == f'{D}._report._dmarc.reports.net. TXT "v=DMARC1"' and r["permissions"][0]["state"] == "missing"
+    assert not attempt("DMARC", "_dmarc." + D, f"v=DMARC1; p=none; rua=mailto:x@{D}")["permissions"]
+
+
 def test_policy(attempt):
     name = "_dmarc." + D
     r = attempt("DMARC", name, f"v=DMARC1; p=quarantine; rua=mailto:dmarc@{D}")

@@ -8,6 +8,7 @@ from .senders import MONTH, key_of
 NETWORKS, REPORTERS = 7, 7          # boxes per column, the last one collects the rest
 WIDTH, BOX, TOP = 960, 216, 28      # of the drawing, of a box, and the room for the column titles
 TALL, GAP, THICK = 46, 12, 34       # height of a box, room between two, thickness of all mail together
+LARGE = 10                          # networks in the open part of the table
 UNKNOWN = "Unknown network"
 
 
@@ -32,12 +33,14 @@ def networks(db, domain, now) -> list[dict]:
         if not row["mails"]:
             continue
         o = origin.of(row["ip"])
-        n = found.setdefault(o.number, {"name": o.name or UNKNOWN, "number": o.number, "senders": {}, "reporters": {}, "countries": defaultdict(int)})
+        n = found.setdefault(o.name, {"name": o.name or UNKNOWN, "numbers": defaultdict(int), "senders": {}, "reporters": {}, "countries": defaultdict(int)})
         key = key_of(row["ip"], row["host"])
         s = n["senders"].setdefault(key, {"sender": key, "ips": defaultdict(int), "countries": defaultdict(int)})
         for target in (n, s, n["reporters"].setdefault(row["org"], {})):
             _add(target, row)
         s["ips"][row["ip"]] += row["mails"]
+        if o.number:
+            n["numbers"][o.number] += row["mails"]
         for target in (n, s):
             if o.country:
                 target["countries"][o.country] += row["mails"]
@@ -50,8 +53,15 @@ def networks(db, domain, now) -> list[dict]:
         n["count"] = sum(len(s["ips"]) for s in n["senders"])
         for s in n["senders"]:
             s["count"], s["ips"], s["countries"] = len(s["ips"]), largest(s["ips"])[:5], largest(s["countries"])
-        n["countries"] = largest(n["countries"])
-    return sorted(found.values(), key=lambda n: (-n["mails"], n["name"], n["number"]))
+        n["countries"], n["numbers"] = largest(n["countries"]), largest(n["numbers"])
+    return sorted(found.values(), key=lambda n: (-n["mails"], n["name"]))
+
+
+def split(found) -> tuple[list, list]:
+    """The networks worth a look, and the many small ones that would only hide them."""
+    limit = sum(n["mails"] for n in found) / 1000
+    large = [n for n in found[:LARGE] if n["mails"] >= limit]
+    return large, found[len(large):]
 
 
 def _column(items, x, height) -> list[dict]:

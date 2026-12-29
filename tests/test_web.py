@@ -1,3 +1,4 @@
+import json
 import re
 import time
 
@@ -88,7 +89,7 @@ def test_domain(admin):
     assert name in text and "1 medium" in text and "Nothing critical or high" in text
     assert admin.post(f"/domains/{name}/names", data={"names": "other.org"}).status_code == 400
     assert admin.post(f"/domains/{name}/names", data={"names": f"shop.{name}\r\nb.{name}"}).status_code == 200
-    assert f"b.{name}\nshop.{name}" in admin.get(f"/domains/{name}").text
+    assert f"b.{name}\nshop.{name}" in admin.get(f"/domains/{name}/dns").text
     assert admin.post(f"/domains/{name}/delete").status_code == 400
     assert name not in admin.post(f"/domains/{name}/delete", data={"confirm": "yes"}).text
 
@@ -162,8 +163,75 @@ def test_report_text_is_escaped(admin):
             "policy_domain": "example.com", "org": "<script>alert(1)</script>", "report_id": "1", "begin": now - 9, "end": now,
             "policy": {"p": "<b>"}, "records": [{"ip": "<i>", "count": 4, "disposition": None, "dkim_aligned": True,
                                                  "spf_aligned": False, "header_from": None, "dkim": [], "spf": []}]})
-    text = admin.get("/domains/example.com").text
+    text = "".join(admin.get(f"/domains/example.com{view}").text for view in ("", "/senders", "/dns", "/reports", "/manage"))
+    assert "alert(1)" in text
     assert "<script>" not in text and "<b>" not in text and "<i>" not in text and "100.0 %" in text
+
+
+def test_reporters_are_trusted_one_by_one(admin):
+    store, now = admin.app_.state.store, web.now()
+    sync.add_domain(store, "example.com")
+    admin.post("/mailboxes", data=EWS)
+    with store.db() as db:
+        db.execute("UPDATE mailboxes SET enabled=1")
+        for org, address, mails in (("big", "big.example", 95), ('small "<i>"', "small.example", 5)):
+            sync.save_report(db, 1, "example.com", {
+                "policy_domain": "example.com", "org": org, "report_id": org, "begin": now - 9, "end": now, "policy": {"p": "none"},
+                "sent_by": address, "auth": "pass", "records": [
+                    {"ip": "8.8.8.8", "count": mails, "disposition": None, "dkim_aligned": True, "spf_aligned": False, "header_from": None,
+                     "dkim": [], "spf": []}]})
+
+    def chosen():
+        with store.db() as db:
+            return {tuple(r) for r in db.execute("SELECT org, sent_by FROM reporters")}
+
+    text = admin.get("/mailboxes/1").text
+    assert "cover <strong>0.0 %" in text and "<i>" not in text and "1 of 1" in text
+    big, small = '["big", "big.example"]', json.dumps(['small "<i>"', "small.example"])
+    text = admin.post("/mailboxes/1/reporters", data={"shown": [big, small], "reporter": [big, '["x", "y"]']}).text
+    assert chosen() == {("big", "big.example")} and "cover <strong>95.0 %" in text and "That is enough" in text
+    admin.post("/mailboxes/1/reporters", data={"shown": [small], "reporter": [small]})
+    assert len(chosen()) == 2, "a reporter that was not shown keeps its state"
+    admin.post("/mailboxes/1/reporters", data={"shown": [big, small]})
+    assert not chosen()
+    assert admin.post("/mailboxes/1/reporters", data={"shown": ["{"]}).status_code == 400
+    assert "All trusted" in admin.post("/mailboxes/1/trust", data={"trusted": "yes"}).text
+
+
+def test_senders_as_a_file(admin):
+    store, now = admin.app_.state.store, web.now()
+    sync.add_domain(store, "example.com")
+    with store.db() as db:
+        sync.save_report(db, None, "example.com", {
+            "policy_domain": "example.com", "org": "r", "report_id": "1", "begin": now - 9, "end": now, "policy": {"p": "none"}, "records": [
+                {"ip": ip, "count": 4, "disposition": None, "dkim_aligned": True, "spf_aligned": False, "header_from": None, "dkim": [], "spf": []}
+                for ip in ("8.8.8.8", "=1+1")]})
+    r = admin.get("/domains/example.com/senders.csv")
+    assert r.headers["content-type"].startswith("text/csv") and "attachment" in r.headers["content-disposition"]
+    assert "8.8.8.0/24,Google LLC (United States),,4,4,0,0,4,1,8.8.8.8" in r.text and "\n'=1+1," in r.text
+
+
+def test_use_comments_and_report_search(admin):
+    store, now = admin.app_.state.store, web.now()
+    sync.add_domain(store, "example.com")
+    with store.db() as db:
+        for org, ip, ok in (("Alpha", "8.8.8.8", True), ("Beta", "9.9.9.9", False)):
+            sync.save_report(db, None, "example.com", {
+                "policy_domain": "example.com", "org": org, "report_id": org, "begin": now - 9, "end": now, "policy": {"p": "none"}, "records": [
+                    {"ip": ip, "count": 4, "disposition": None, "dkim_aligned": ok, "spf_aligned": False, "header_from": None, "dkim": [], "spf": []}]})
+        db.execute("INSERT INTO dns_changes (domain, kind, name, old, new, at) VALUES ('example.com','SPF','example.com','[]','[]',?)", (now,))
+    page = "/domains/example.com/reports"
+    for query, shown in (("", "2 of 2"), ("?reporter=Alpha", "1 of 2"), ("?failing=yes", "1 of 2"), ("?ip=9.9.9.9", "1 of 2")):
+        assert f"{shown} reports" in admin.get(page + query).text, query
+    assert "No report matches" in admin.get(page + "?reporter=Alpha&failing=yes").text
+    assert "Enter one complete IP address" in admin.get(page + "?ip=9.9").text
+    admin.post("/domains/example.com/check")
+    wait_for(admin, "/domains/example.com/dns", "Changes seen")
+    r = admin.post("/domains/example.com/changes", data={"change": 1, "note": "<b>New</b> provider"})
+    assert "&lt;b&gt;New&lt;/b&gt; provider" in r.text and "Change comment" in r.text
+    assert admin.post("/domains/example.com/use", data={"use": "x"}).status_code == 400
+    assert admin.post("/domains/example.com/use", data={"use": "people"}).status_code == 200
+    assert "4 of 8 mails fail" in admin.get("/").text
 
 
 def test_alert_settings(admin, monkeypatch):

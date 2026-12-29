@@ -40,7 +40,7 @@ def site(store):
     connect_mailbox(store)
 
     class Site:
-        dns, monitor = server, Monitor(store, server.client)
+        dns, monitor, use = server, Monitor(store, server.client), ""
 
         def look(self):
             while senders.look_up(store, server.client):
@@ -49,7 +49,7 @@ def site(store):
             with store.db() as db:
                 current = state(db.execute("SELECT * FROM domain_state").fetchone())
                 found = senders.groups(db, D, current["facts"]["in_spf"])
-                step = senders.advice(db, D, current, found)
+                step = senders.advice(db, D, current, found, self.use)
             return {g["sender"]: g for g in found}, step
 
         def decide(self, sender, decision):
@@ -87,7 +87,7 @@ def test_guesses(store, site):
     found, step = site.look()
     assert {k: g["guess"] for k, g in found.items()} == {"9.9.9.0/24": "own", "mailer.net": "forwarder", "8.8.5.0/24": "foreign"}
     assert found["9.9.9.0/24"]["envelope"] == ["bounce.other.org"] and found["mailer.net"]["signed"] == ["list.org"]
-    assert step["state"] == "wait" and any("3 senders" in t for t in step["todo"])
+    assert step["state"] == "wait" and step["ask"] == 3
 
 
 def test_small_senders_need_no_decision(store, site):
@@ -133,6 +133,10 @@ def test_from_quarantine_onwards(store, site):
     site.dns.records[name, "TXT"] = [f'"v=DMARC1; p=quarantine; rua=mailto:dmarc@{D}"']
     report(store, "8.8.1.7", 100, days=range(20, 60))
     report(store, "8.8.1.8", 100, policy="quarantine", days=range(1, 19))
+    assert site.look()[1]["state"] == "choose"
+    site.use = "people"
+    assert site.look()[1]["state"] == "done"
+    site.use = "systems"
     step = site.look()[1]
     assert step["target"] == "reject" and step["state"] == "wait" and step["age"] == 18, step
     site.dns.records[name, "TXT"] = [f'"v=DMARC1; p=reject; t=y; rua=mailto:dmarc@{D}"']
@@ -140,6 +144,62 @@ def test_from_quarantine_onwards(store, site):
     assert step["target"] == "reject" and "t=y" not in step["record"]
     site.dns.records[name, "TXT"] = [f'"v=DMARC1; p=reject; rua=mailto:dmarc@{D}"']
     assert site.look()[1]["state"] == "done"
+
+
+def test_reject_needs_signatures(store, site):
+    site.dns.records["_dmarc." + D, "TXT"] = [f'"v=DMARC1; p=quarantine; rua=mailto:dmarc@{D}"']
+    report(store, "8.8.1.7", 100, policy="quarantine", days=range(1, 40))
+    site.use = "systems"
+    with store.db() as db:
+        db.execute("UPDATE records SET dkim_aligned=1, spf_aligned=1")
+    assert site.look()[1]["state"] == "ready"
+    with store.db() as db:
+        db.execute("UPDATE records SET dkim_aligned=0")
+    step = site.look()[1]
+    assert step["state"] == "wait" and "mailer.net sign with DKIM" in step["todo"][0], step
+
+
+def test_domain_that_never_sends(store, site):
+    site.use = "none"
+    step = site.look()[1]
+    assert step["state"] == "ready" and "p=reject" in step["record"] and not step["seen"]
+    report(store, "8.8.5.5", 40, ok=False)
+    assert site.look()[1]["state"] == "ready"
+    report(store, "8.8.1.7", 100)
+    step = site.look()[1]
+    assert step["state"] == "wait" and "mailer.net" in step["todo"][0]
+
+
+def test_mail_handed_back_is_not_counted_twice(store, site):
+    through_spf(store, "9.9.9.9", 1000, envelope_to=D)
+    through_spf(store, "8.8.1.7", 1000, envelope_to=D)
+    site.look()
+
+    def returned():
+        with store.db() as db:
+            assert senders.returned(db) == senders.returned(db, D)
+            return senders.returned(db, D).get(D)
+    assert returned() is None
+    site.decide("9.9.9.0/24", "gateway")
+    mails = returned()
+    assert mails[0] == mails[1] == site.look()[0]["9.9.9.0/24"]["home"]
+    through_spf(store, "9.9.9.9", 200, org="google.com")
+    assert returned() == mails, "outside receivers report each mail once"
+
+
+def test_unused_spf_entries(store, site):
+    site.dns.records[D, "TXT"] = ['"v=spf1 include:used.net include:old.net include:dead.net -all"']
+    site.dns.records["used.net", "TXT"] = ['"v=spf1 ip4:8.8.1.0/24 -all"']
+    site.dns.records["old.net", "TXT"] = ['"v=spf1 ip4:7.7.7.0/24 -all"']
+    site.dns.records["dead.net", "FAIL"] = [""]
+    through_spf(store, "8.8.1.7", 100)
+
+    def unused():
+        with store.db() as db:
+            return senders.unused_includes(db, site.dns.client(), D, site.dns.records[D, "TXT"][0].strip('"'))
+    assert unused() == [], "too short a time"
+    report(store, "8.8.1.7", 1, days=[45])
+    assert unused() == ["old.net"]
 
 
 def test_placeholder_is_no_dkim_key():
@@ -183,10 +243,94 @@ def test_untrusted_mailbox_gives_no_basis_for_advice(store, site):
         db.execute("UPDATE mailboxes SET trusted=0")
         db.execute("UPDATE reports SET mailbox_id=1")
     step = site.look()[1]
-    assert step["state"] == "wait" and len(step["todo"]) == 1 and "trusted" in step["todo"][0]
+    assert step["state"] == "wait" and len(step["untrusted"]) == 1 and not step["todo"]
     with store.db() as db:
         db.execute("UPDATE mailboxes SET trusted=1")
     assert site.look()[1]["state"] == "ready"
+
+
+def from_reporter(store, org, sent_by, ip, mails, ok=True, days=range(1, 40, 2)):
+    now = int(time.time())
+    with store.db() as db:
+        for day in days:
+            sync.save_report(db, 1, D, {
+                "policy_domain": D, "org": org, "report_id": f"{sent_by}{day}", "begin": now - day * DAY - 86399, "end": now - day * DAY,
+                "policy": {"p": "none"}, "sent_by": sent_by, "auth": "pass",
+                "records": [{"ip": ip, "count": mails, "disposition": "none", "dkim_aligned": ok, "spf_aligned": False, "header_from": D,
+                             "dkim": [], "spf": []}]})
+
+
+def trust(store, *pairs):
+    with store.db() as db:
+        db.execute("DELETE FROM reporters")
+        db.executemany("INSERT INTO reporters VALUES (1,?,?)", pairs)
+
+
+def test_advice_uses_only_trusted_reporters(store, site):
+    with store.db() as db:
+        db.execute("UPDATE mailboxes SET trusted=0")
+    from_reporter(store, "big", "big.example", "8.8.1.7", 1000)
+    from_reporter(store, "small", "small.example", "8.8.5.5", 10, ok=False)
+    step = site.look()[1]
+    assert step["state"] == "wait" and step["trusted"] == 0 and step["ask"] == 0
+    trust(store, ("big", "other.example"))
+    assert site.look()[1]["trusted"] == 0, "a known name from another address must not count"
+    trust(store, ("small", "small.example"))
+    step = site.look()[1]
+    assert step["untrusted"] and step["trusted"] < 0.02 and step["ask"] == 1
+    trust(store, ("big", "big.example"))
+    found, step = site.look()
+    assert step["state"] == "ready" and step["ask"] == 0 and found["8.8.5.0/24"]["ask"], step
+    from_reporter(store, "big", "forged.example", "8.8.6.6", 100, ok=False)
+    step = site.look()[1]
+    assert step["state"] == "wait" and step["untrusted"] and step["ask"] == 0
+
+
+def test_a_working_sender_that_starts_to_fail(store, site):
+    report(store, "8.8.1.7", 100, days=range(6, 40))
+    report(store, "9.9.9.9", 100, days=range(6, 40))
+    site.look()
+    assert "sender-drop" not in keys(store)
+    report(store, "9.9.9.9", 100, days=[1, 2, 3])
+    with store.db() as db:
+        db.execute("INSERT INTO reports (id, domain, policy_domain, org, report_id, begin, end, policy) VALUES (9999,?,?,'x','x',?,?,'{}')",
+                   (D, D, int(time.time()) - 2 * DAY, int(time.time()) - DAY))
+        db.execute("INSERT INTO records (report, ip, count, dkim_aligned, spf_aligned) VALUES (9999,'8.8.1.7',30,0,0)")
+    step = site.look()[1]
+    with store.db() as db:
+        f = db.execute("SELECT * FROM findings WHERE key='sender-drop'").fetchone()
+    assert f["severity"] == "high" and "mailer.net fell from 100 % to 0 %" in f["text"] and "9.9.9" not in f["text"]
+    assert any("now fails" in t for t in step["todo"])
+    site.decide("mailer.net", "gateway")
+    site.look()
+    assert "sender-drop" not in keys(store)
+
+
+def test_a_new_failing_sender(store, site):
+    report(store, "8.8.1.7", 100, days=range(1, 20))
+    report(store, "8.8.5.5", 50, ok=False, days=[1, 2, 3])
+    site.look()
+    assert "sender-new" not in keys(store), "without older reports every sender looks new"
+    report(store, "8.8.1.8", 100, days=range(20, 40))
+    report(store, "8.8.6.6", 50, ok=False, days=range(1, 40))
+    site.look()
+    with store.db() as db:
+        text = db.execute("SELECT text FROM findings WHERE key='sender-new'").fetchone()["text"]
+    assert "8.8.5.0/24 (150 failing mails)" in text and "8.8.6" not in text
+    site.decide("8.8.5.0/24", "foreign")
+    site.look()
+    assert "sender-new" not in keys(store)
+
+
+def test_repair_names_the_cause(store, site):
+    report(store, "8.8.1.7", 50, ok=False, dkim=[("mailer.net", "x", "pass")])
+    report(store, "8.8.5.5", 50, ok=False, dkim=[(D, "s1", "fail")])
+    report(store, "9.9.9.9", 50, ok=False, spf=[("bounce.other.org", "pass")])
+    report(store, "8.8.6.6", 50, ok=False)
+    found, _ = site.look()
+    for sender, words in {"mailer.net": "signs with mailer.net", "8.8.5.0/24": "no longer fits", "9.9.9.0/24": "uses bounce.other.org",
+                          "8.8.6.0/24": "SPF does not allow"}.items():
+        assert words in found[sender]["repair"], sender
 
 
 def test_sender_without_signature(store, site):
@@ -199,6 +343,44 @@ def test_sender_without_signature(store, site):
     site.look()
     with store.db() as db:
         assert "sender-spf-only" in {r["key"] for r in db.execute("SELECT key FROM findings")}
+
+
+def through_spf(store, ip, mails, org="Enterprise Outlook", **more):
+    end = int(time.time()) - DAY
+    with store.db() as db:
+        sync.save_report(db, None, D, {
+            "policy_domain": D, "org": org, "report_id": ip + org, "begin": end - 86399, "end": end, "policy": {"p": "none"},
+            "records": [{"ip": ip, "count": mails, "disposition": "none", "dkim_aligned": False, "spf_aligned": True, "header_from": D,
+                         "dkim": [], "spf": [{"domain": D, "scope": "mfrom", "result": "pass"}], **more}]})
+
+
+def keys(store):
+    with store.db() as db:
+        return {r["key"] for r in db.execute("SELECT key FROM findings")}
+
+
+def test_security_service_that_hands_mail_back_needs_no_signature(store, site):
+    through_spf(store, "9.9.9.9", 1000, envelope_to=D)
+    found = site.look()[0]["9.9.9.0/24"]
+    assert found["check"] and not found["direct"] and found["home"] == found["named"] == 1000 and "sender-spf-only" in keys(store)
+    site.decide("9.9.9.0/24", "gateway")
+    assert site.look()[0]["9.9.9.0/24"]["gateway"] and "sender-spf-only" not in keys(store)
+    through_spf(store, "9.9.9.9", 200, org="google.com")
+    assert site.look()[0]["9.9.9.0/24"]["direct"] and "sender-spf-only" in keys(store), "mail to outside receivers still needs DKIM"
+
+
+def test_known_security_service_is_recognised_only_when_its_mail_passes(store, site, monkeypatch):
+    monkeypatch.setitem(senders.GATEWAYS, "mailer.net", ("Example Shield", "seal.example"))
+    through_spf(store, "8.8.1.7", 1000)
+    found, step = site.look()
+    assert found["mailer.net"]["gateway"] and not found["mailer.net"]["check"] and "sender-spf-only" not in keys(store)
+    site.decide("mailer.net", "own")
+    assert not site.look()[0]["mailer.net"]["gateway"] and "sender-spf-only" in keys(store)
+    with store.db() as db:
+        db.execute("DELETE FROM decisions")
+    report(store, "8.8.1.8", 500, ok=False)
+    found, step = site.look()
+    assert found["mailer.net"]["ask"] and found["mailer.net"]["guess"] == "gateway" and not found["mailer.net"]["gateway"]
 
 
 def set_mailbox(store, read):

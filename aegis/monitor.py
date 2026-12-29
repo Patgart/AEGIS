@@ -6,7 +6,7 @@ import threading
 import time
 from collections import defaultdict
 
-from . import checks, claims, senders, watch
+from . import checks, claims, senders, spf, watch
 from .dnsclient import Dns, within
 from .store import now
 from .web_fetch import FetchError, fetch
@@ -163,6 +163,8 @@ class Monitor:
         if not result.internal:
             with self.store.db() as db:
                 result.facts["in_spf"] = senders.listed_in_spf(db, dns, domain)
+                if "spf" in result.facts:
+                    result.facts["spf"]["unused"] = senders.unused_includes(db, dns, domain, spf.lookup(dns, domain)[0])
         with self.store.db() as db:
             if not db.execute("SELECT 1 FROM domains WHERE name=?", (domain,)).fetchone():
                 db.execute("DELETE FROM domain_state WHERE domain=?", (domain,))

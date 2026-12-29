@@ -2,6 +2,7 @@
 parsedmarc, so no address leaves the server."""
 
 import importlib.util
+import ipaddress
 import logging
 import time
 from functools import lru_cache
@@ -9,6 +10,10 @@ from pathlib import Path
 from typing import NamedTuple
 
 import maxminddb
+
+# Address ranges of one company that never appear on the public internet and are therefore missing in the file.
+# Exchange Online uses them between its own servers and names them in reports. Source: ARIN, NET6-2603-1000-1.
+INTERNAL = {ipaddress.ip_network("2603:1000::/24"): ("Microsoft Corporation", "AS8075")}
 
 log = logging.getLogger("aegis.origin")
 
@@ -36,8 +41,19 @@ def of(ip: str) -> Origin:
         entry = (_file() and _file().get(ip)) or {}
     except ValueError:
         entry = {}
-    number = entry.get("asn") or ""
-    return Origin(entry.get("as_name") or number, number, entry.get("country") or "")
+    name, number = entry.get("as_name") or "", entry.get("asn") or ""
+    if not number and (block := owned(ip)):
+        name, number = INTERNAL[ipaddress.ip_network(block)]
+    return Origin(name or number, number, entry.get("country") or "")
+
+
+def owned(ip: str) -> str:
+    """The range from INTERNAL that holds this address, or ''. Its servers count as one sender."""
+    try:
+        address = ipaddress.ip_address(ip)
+    except ValueError:
+        return ""
+    return next((str(block) for block in INTERNAL if address in block), "")
 
 
 def as_of() -> str:

@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Overview - AEGIS{% endblock %}
 {% block main %}
-{% from "parts.html" import finding, area, outcome %}
+{% from "parts.html" import finding, area, outcome, pct, bar %}
 {% for i in system %}<p class="error" role="alert"><strong>{{ i.title }}.</strong> {{ i.text }} <a href="/mailboxes/{{ i.mailbox }}">Open the mailbox</a></p>{% endfor %}
 {% if alert_error %}<p class="error" role="alert"><strong>Alerts cannot be sent.</strong> {{ alert_error.text }} <a href="/settings">Open the settings</a></p>{% endif %}
 {% if lost and me.role != "admin" %}<p class="error" role="alert"><strong>Reports are not being read at the moment.</strong> Results about your mail are out of date. Ask your administrator.</p>{% endif %}
@@ -21,9 +21,9 @@
 <thead><tr><th>Domain</th><th>Forgery<small>Can others send as us?</small></th><th>Mail<small>Is our mail set up right?</small></th><th>Names<small>Do names lead somewhere safe?</small></th><th>DNS<small>Is the zone healthy?</small></th><th class="num">Pass DMARC<small>30 days</small></th><th>Last change</th></tr></thead>
 <tbody>
 {% for d in domains %}{% set s = states.get(d.name) %}
-<tr><td><a href="/domains/{{ d.name }}">{{ d.name }}</a></td>
+<tr><td><a href="/domains/{{ d.name }}">{{ d.name }}</a>{% set policy = s.facts.dmarc.policy if s and s.facts.dmarc else "" %}{% if policy %}<br><small>Policy: {{ policy }}</small>{% endif %}</td>
 {% for key in ("forgery", "mail", "names", "dns") %}<td>{{ area(s.areas.get(key) if s else none) }}</td>{% endfor %}
-<td class="num">{% if d.mails %}{{ "%.1f"|format(100 * d.passed / d.mails) }} %<br><small>of {{ "{:,}".format(d.mails) }} mails</small>{% else %}no data{% endif %}</td>
+<td class="num">{% if d.mails %}{{ pct(d.passed, d.mails) }}{{ bar(d.passed, d.mails) }}<small>{{ "{:,}".format(d.mails - d.passed) }} of {{ "{:,}".format(d.mails) }} mails fail</small>{% else %}no data{% endif %}</td>
 <td>{% set c = changed.get(d.name) %}{% if c %}{{ c.at|ago }}<br><small>{{ outcome(c.outcome|loads) }}</small>{% else %}none seen{% endif %}</td></tr>
 {% endfor %}
 </tbody></table></div>

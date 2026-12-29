@@ -19,6 +19,7 @@ def parser():
 def test_reads_every_packing(parser, kind):
     result = parser.parse(reports.mail(reports.xml(), kind, auth="mx.example.com; dmarc=pass header.from=receiver.example"))
     assert result["errors"] == [] and result["auth"] == "pass"
+    assert (result["reports"][0]["sent_by"], result["reports"][0]["auth"]) == ("receiver.example", "pass")
     [r] = result["reports"]
     assert (r["policy_domain"], r["org"], r["policy"]["p"]) == ("example.com", "receiver.example", "none")
     assert [(x["ip"], x["count"], x["dkim_aligned"], x["spf_aligned"]) for x in r["records"]] == [
@@ -78,3 +79,10 @@ def test_recovers_after_a_crash_and_a_hang(monkeypatch):
             p.parse(reports.mail(reports.xml()))
         monkeypatch.undo()
         assert p.parse(reports.mail(reports.xml()))["reports"]
+
+
+def test_recipient_and_reason(parser):
+    changed = reports.xml().replace(b"<header_from>", b"<envelope_to>Partner.Example.</envelope_to><header_from>", 1).replace(
+        b"</policy_evaluated>", b"<reason><type>local_policy</type><comment>arc=pass as.1.x=pass</comment></reason></policy_evaluated>", 1)
+    [r] = parser.parse(reports.mail(changed))["reports"]
+    assert [(x["envelope_to"], x["override"]) for x in r["records"]] == [("partner.example", "arc"), (None, None)]

@@ -1,6 +1,8 @@
 """Web interface. Pages are rendered on the server and work without JavaScript."""
 
+import csv
 import hashlib
+import io
 import ipaddress
 import json
 import logging
@@ -182,6 +184,9 @@ def clean_smtp(c):
 def ps(text: str) -> str:
     """Quote for PowerShell, which also treats typographic quotes as quotes."""
     return "'" + re.sub("(['‘’‚‛])", r"\1\1", text) + "'"
+
+
+VIEWS = {"overview": "Overview", "senders": "Senders", "dns": "DNS", "reports": "Reports", "manage": "Access"}
 
 
 def create_app(data_dir=None, secrets_dir=None) -> FastAPI:
@@ -500,12 +505,12 @@ def create_app(data_dir=None, secrets_dir=None) -> FastAPI:
         since = now() - 30 * 86400
         with store.db() as db:
             mailboxes = db.execute("SELECT * FROM mailboxes ORDER BY name").fetchall()
-            domains = db.execute(
+            domains = [dict(r) for r in db.execute(
                 "SELECT d.*, count(DISTINCT r.id) AS reports, coalesce(sum(x.count),0) AS mails, "
                 "coalesce(sum(CASE WHEN x.dkim_aligned OR x.spf_aligned THEN x.count END),0) AS passed, "
                 "(SELECT max(end) FROM reports WHERE domain=d.name) AS latest "
                 "FROM domains d LEFT JOIN reports r ON r.domain=d.name AND r.end>=? "
-                "LEFT JOIN records x ON x.report=r.id GROUP BY d.name ORDER BY d.name", (since,)).fetchall()
+                "LEFT JOIN records x ON x.report=r.id GROUP BY d.name ORDER BY d.name", (since,))]
             unclaimed = db.execute(
                 "SELECT domain, count(*) AS n, min(received) AS first, max(received) AS last "
                 "FROM messages WHERE status='unclaimed' GROUP BY domain ORDER BY n DESC LIMIT 200").fetchall()
@@ -513,10 +518,14 @@ def create_app(data_dir=None, secrets_dir=None) -> FastAPI:
             # With max(), SQLite takes the other columns from the same row.
             changed = {r["domain"]: dict(r) for r in db.execute("SELECT domain, max(at) AS at, outcome FROM dns_changes GROUP BY domain")}
             findings = db.execute(f"SELECT * FROM findings WHERE severity IN ('critical','high') ORDER BY {ORDER}").fetchall()
+            back = senders.returned(db)
             mine = claims.allowed(db, me)
             waiting = db.execute("SELECT c.*, u.name AS person FROM claims c JOIN users u ON u.id=c.user_id "
                                  "WHERE c.proven_at IS NULL AND (? OR c.user_id=?) ORDER BY c.created_at",
                                  (mine is None, me["id"])).fetchall()
+        for d in domains:
+            again = back.get(d["name"], (0, 0))
+            d["mails"], d["passed"] = d["mails"] - again[0], d["passed"] - again[1]
         system = alerts.system_items(store)
         lost = any(i["key"].startswith("mailbox-lost") for i in system)
         if mine is not None:
@@ -623,6 +632,7 @@ def create_app(data_dir=None, secrets_dir=None) -> FastAPI:
             db.execute("UPDATE mailboxes SET name=?, config=?, secret=?, enabled=0, trusted=0, test_result=NULL, last_error=NULL, "
                        "full_scan_at=NULL, scan_request=scan_request+1 WHERE id=?",
                        (name, json.dumps(config), store.encrypt(secret), mailbox_id))
+            db.execute("DELETE FROM reporters WHERE mailbox_id=?", (mailbox_id,))  # it may be another mailbox now
         return go(f"/mailboxes/{mailbox_id}")
 
     @app.get("/mailboxes/{mailbox_id}", dependencies=admin_only)
@@ -631,9 +641,15 @@ def create_app(data_dir=None, secrets_dir=None) -> FastAPI:
         config = json.loads(row["config"])
         secret = store.decrypt(row["secret"])
         with store.db() as db:
-            reporters = db.execute("SELECT org, count(*) AS n FROM reports WHERE mailbox_id=? AND end>=? GROUP BY org ORDER BY n DESC, org LIMIT 50",
-                                   (mailbox_id, now() - 30 * 86400)).fetchall()
-        return page(request, "mailbox.html", m=row, reporters=reporters, c=config, script=script(row["kind"], config),
+            found = db.execute(
+                f"SELECT r.org, r.sent_by, count(*) AS n, sum(coalesce(r.auth='pass', 0)) AS proven, {senders.TRUSTED} AS trusted, "
+                "sum((SELECT coalesce(sum(count), 0) FROM records WHERE report=r.id)) AS mails "
+                "FROM reports r WHERE r.mailbox_id=? AND r.end>=? GROUP BY r.org, r.sent_by ORDER BY mails DESC, r.org LIMIT 500",
+                (mailbox_id, now() - 30 * 86400)).fetchall()
+        reporters = [{**dict(r), "value": json.dumps([r["org"], r["sent_by"] or ""])} for r in found]
+        mails = sum(r["mails"] for r in reporters)
+        covered = sum(r["mails"] for r in reporters if r["trusted"]) / mails if mails else 0
+        return page(request, "mailbox.html", m=row, reporters=reporters, covered=covered, c=config, script=script(row["kind"], config),
                     cert=public(secret) if row["kind"] == "graph" else None, stats=stats(mailbox_id),
                     refresh=bool(row["progress"]))
 
@@ -663,7 +679,24 @@ def create_app(data_dir=None, secrets_dir=None) -> FastAPI:
     def trust_mailbox(mailbox_id: int, trusted: Annotated[str, Form()] = ""):
         with store.db() as db:
             db.execute("UPDATE mailboxes SET trusted=? WHERE id=?", (int(trusted == "yes"), mailbox_id))
-        return go(f"/mailboxes/{mailbox_id}")
+        return go(f"/mailboxes/{mailbox_id}#trust")
+
+    @app.post("/mailboxes/{mailbox_id}/reporters", dependencies=admin_only)
+    def trust_reporters(mailbox_id: int, shown: Annotated[list[str], Form()], reporter: Annotated[list[str] | None, Form()] = None):
+        """Changes only the reporters that the page showed. Others may have appeared meanwhile."""
+        mailbox(mailbox_id)
+        try:
+            pairs = {value: tuple(map(str, json.loads(value))) for value in shown}
+            if any(len(pair) != 2 for pair in pairs.values()):
+                raise ValueError
+        except (ValueError, TypeError) as e:
+            raise HTTPException(400, "This choice is not valid.") from e
+        chosen = [pairs[value] for value in reporter or [] if value in pairs]
+        with store.db() as db:
+            db.executemany("DELETE FROM reporters WHERE mailbox_id=? AND org=? AND sent_by=?", [(mailbox_id, *pair) for pair in pairs.values()])
+            db.executemany("INSERT OR IGNORE INTO reporters SELECT ?,?,? WHERE EXISTS (SELECT 1 FROM reports WHERE mailbox_id=? AND org=?)",
+                           [(mailbox_id, *pair, mailbox_id, pair[0]) for pair in chosen])
+        return go(f"/mailboxes/{mailbox_id}#trust")
 
     @app.post("/mailboxes/{mailbox_id}/read", dependencies=admin_only)
     def read_mailbox(mailbox_id: int):
@@ -775,7 +808,7 @@ def create_app(data_dir=None, secrets_dir=None) -> FastAPI:
         elif decision == "revoke":
             with store.db() as db:
                 db.execute("DELETE FROM claims WHERE user_id=? AND domain=?", (person, name))
-            return go(f"/domains/{name}")
+            return go(f"/domains/{name}/manage")
         return go("/")
 
     def domain(name, me):
@@ -787,36 +820,117 @@ def create_app(data_dir=None, secrets_dir=None) -> FastAPI:
             raise HTTPException(404, "This domain has not been added.")
         return row
 
+    def domain_state(name):
+        with store.db() as db:
+            row = db.execute("SELECT * FROM domain_state WHERE domain=?", (name,)).fetchone()
+        return state(row) if row else None
+
+    def domain_page(request, row, view, current, **values):
+        waiting = view in ("overview", "dns") and (not current or not current["checked_at"])
+        return page(request, "domain.html" if view == "overview" else f"domain_{view}.html", d=row, state=current, view=view,
+                    views=VIEWS, refresh=waiting, **values)
+
+    def known_senders(db, name, current):
+        return senders.groups(db, name, current["facts"].get("in_spf", ()) if current else ())
+
     @app.get("/domains/{name}")
     def show_domain(request: Request, name: str, me=Depends(user)):
-        row = domain(name, me)
+        row, current = domain(name, me), domain_state(name)
         with store.db() as db:
-            reports = db.execute(
-                "SELECT r.*, sum(x.count) AS mails, "
-                "sum(CASE WHEN x.dkim_aligned OR x.spf_aligned THEN x.count ELSE 0 END) AS passed "
-                "FROM reports r LEFT JOIN records x ON x.report=r.id WHERE r.domain=? "
-                "GROUP BY r.id ORDER BY r.end DESC LIMIT 50", (name,)).fetchall()
-            total = db.execute("SELECT count(*) AS n, min(begin) AS first FROM reports WHERE domain=?", (name,)).fetchone()
-            current = db.execute("SELECT * FROM domain_state WHERE domain=?", (name,)).fetchone()
+            findings = db.execute(f"SELECT * FROM findings WHERE domain=? ORDER BY {ORDER}", (name,)).fetchall()
+            found = known_senders(db, name, current)
+            step = senders.advice(db, name, current, found, row["use"]) if current and current["checked_at"] else None
+            again = senders.returned(db, name).get(name, (0, 0))
+        return domain_page(request, row, "overview", current, findings=findings, step=step, ask=sum(g["ask"] for g in found),
+                           mails=sum(g["mails"] for g in found) - again[0], passed=sum(g["passed"] for g in found) - again[1],
+                           again=again[0], uses=senders.USES)
+
+    @app.post("/domains/{name}/use")
+    def save_use(name: str, use: Annotated[str, Form()], me=Depends(user)):
+        domain(name, me)
+        if use not in senders.USES:
+            raise HTTPException(400, "This choice does not exist.")
+        with store.db() as db:
+            db.execute("UPDATE domains SET use=? WHERE name=?", (use, name))
+        return go(f"/domains/{name}#policy")
+
+    @app.post("/domains/{name}/changes")
+    def note_change(name: str, change: Annotated[int, Form()], note: Annotated[str, Form()] = "", me=Depends(user)):
+        domain(name, me)
+        note = " ".join(note.split())[:500]
+        with store.db() as db:
+            db.execute("UPDATE dns_changes SET note=?, note_by=? WHERE id=? AND domain=?", (note, me["name"] if note else "", change, name))
+        return go(f"/domains/{name}/dns#changes")
+
+    @app.get("/domains/{name}/senders")
+    def show_senders(request: Request, name: str, me=Depends(user)):
+        row, current = domain(name, me), domain_state(name)
+        with store.db() as db:
+            found, networks = known_senders(db, name, current), flow.networks(db, name, now())
+        large, small = flow.split(networks)
+        return domain_page(request, row, "senders", current, senders=found, known={g["sender"]: g for g in found}, choices=senders.DECISIONS,
+                           large=large, small=small, flow=flow.picture(name, networks), networks_date=origin.as_of())
+
+    @app.get("/domains/{name}/senders.csv")
+    def download_senders(name: str, me=Depends(user)):
+        domain(name, me)
+        with store.db() as db:
+            found = known_senders(db, name, domain_state(name))
+
+        def safe(value):
+            """A spreadsheet would run a text that starts like a formula."""
+            return "'" + value if isinstance(value, str) and value.startswith(("=", "+", "-", "@", "\t", "\r")) else value
+
+        text = io.StringIO()
+        table = csv.writer(text)
+        table.writerow(["Sender", "Networks", "Role", "Mails", "Pass DMARC", "Fail DMARC", "SPF aligned", "DKIM aligned", "Addresses", "Largest addresses"])
+        for g in sorted(found, key=lambda g: -g["mails"]):
+            role = senders.DECISIONS["gateway"] if g["gateway"] else senders.DECISIONS.get(g["decision"], "Not decided" if g["ask"] else "")
+            table.writerow(map(safe, [g["sender"], "; ".join(g["networks"]), role, g["mails"], g["passed"], g["failed"], g["spf"], g["dkim"],
+                                      g["count"], " ".join(g["ips"])]))
+        return Response("\ufeff" + text.getvalue(), media_type="text/csv; charset=utf-8",
+                        headers={"Content-Disposition": f'attachment; filename="aegis-senders-{name}.csv"'})
+
+    @app.get("/domains/{name}/dns")
+    def show_dns(request: Request, name: str, me=Depends(user)):
+        row, current = domain(name, me), domain_state(name)
+        with store.db() as db:
             findings = db.execute(f"SELECT * FROM findings WHERE domain=? ORDER BY {ORDER}", (name,)).fetchall()
             records = db.execute("SELECT * FROM dns_records WHERE domain=? AND kind!='CNAME'", (name,)).fetchall()
             changes = db.execute("SELECT * FROM dns_changes WHERE domain=? ORDER BY at DESC, id DESC LIMIT 50", (name,)).fetchall()
             extra = [r[0] for r in db.execute("SELECT name FROM extra_names WHERE domain=? ORDER BY name", (name,))]
-            members = db.execute("SELECT u.id, u.name, c.how FROM claims c JOIN users u ON u.id=c.user_id WHERE c.domain=? "
-                                 "AND c.proven_at IS NOT NULL ORDER BY u.name", (name,)).fetchall()
         kinds = ("DMARC", "SPF", "DKIM", "MX", "NS", "DS", "CAA", "MTA-STS", "TLS-RPT")
         records = sorted(records, key=lambda r: (kinds.index(r["kind"]), r["name"]))
-        current = state(current) if current else None
+        return domain_page(request, row, "dns", current, records=records, changes=changes, extra=extra,
+                           points=explain.points(current, findings, records))
+
+    @app.get("/domains/{name}/reports")
+    def show_reports(request: Request, name: str, reporter: str = "", ip: str = "", failing: str = "", me=Depends(user)):
+        row, ip, error = domain(name, me), ip.strip(), ""
+        try:
+            address = str(ipaddress.ip_address(ip)) if ip else None
+        except ValueError:
+            address, error = None, "Enter one complete IP address, for example 192.0.2.10."
         with store.db() as db:
-            found = senders.groups(db, name, current["facts"].get("in_spf", ()) if current else ())
-            paths = flow.networks(db, name, now())
+            reports = db.execute(
+                "SELECT r.*, sum(x.count) AS mails, count(*) OVER () AS found, "
+                "sum(CASE WHEN x.dkim_aligned OR x.spf_aligned THEN x.count ELSE 0 END) AS passed "
+                "FROM reports r LEFT JOIN records x ON x.report=r.id AND (:ip IS NULL OR x.ip=:ip) WHERE r.domain=:name "
+                "AND (:org='' OR r.org=:org) GROUP BY r.id HAVING (:ip IS NULL OR mails) AND (NOT :failing OR mails>passed) "
+                "ORDER BY r.end DESC LIMIT 50", {"name": name, "org": reporter, "ip": address, "failing": bool(failing)}).fetchall()
+            orgs = [r[0] for r in db.execute("SELECT DISTINCT org FROM reports WHERE domain=? ORDER BY lower(org)", (name,))]
+            total = db.execute("SELECT count(*) AS n, min(begin) AS first FROM reports WHERE domain=?", (name,)).fetchone()
             graph = chart.daily(db, name, now())
-            step = senders.advice(db, name, current, found) if current and current["checked_at"] else None
-        return page(request, "domain.html", d=row, state=current, findings=findings, records=records, changes=changes,
-                    extra=extra, members=members, senders=found, step=step, choices=senders.DECISIONS,
-                    points=explain.points(current, findings, records), chart=graph, networks=paths,
-                    known={g["sender"]: g for g in found}, flow=flow.picture(name, paths), networks_date=origin.as_of(), reports=reports, total=total,
-                    refresh=not current or not current["checked_at"])
+        return domain_page(request, row, "reports", domain_state(name), reports=reports, total=total, chart=graph, orgs=orgs, error=error,
+                           chosen={"reporter": reporter, "ip": ip, "failing": failing})
+
+    @app.get("/domains/{name}/manage")
+    def manage_domain(request: Request, name: str, me=Depends(user)):
+        row = domain(name, me)
+        with store.db() as db:
+            members = db.execute("SELECT u.id, u.name, c.how FROM claims c JOIN users u ON u.id=c.user_id WHERE c.domain=? "
+                                 "AND c.proven_at IS NOT NULL ORDER BY u.name", (name,)).fetchall()
+        return domain_page(request, row, "manage", domain_state(name), members=members)
 
     @app.post("/domains/{name}/check")
     def recheck(name: str, me=Depends(user)):
@@ -872,7 +986,8 @@ def create_app(data_dir=None, secrets_dir=None) -> FastAPI:
                 db.execute("DELETE FROM decisions WHERE domain=? AND sender=?", (name, sender))
             else:
                 raise HTTPException(400, "This sender or choice does not exist.")
-        return go(f"/domains/{name}#senders")
+        monitor.request(name)  # some findings depend on the decision
+        return go(f"/domains/{name}/senders")
 
     @app.post("/domains/{name}/names")
     def save_names(name: str, names: Annotated[str, Form()] = "", me=Depends(user)):
@@ -889,7 +1004,7 @@ def create_app(data_dir=None, secrets_dir=None) -> FastAPI:
             db.execute("DELETE FROM extra_names WHERE domain=?", (name,))
             db.executemany("INSERT INTO extra_names VALUES (?,?)", [(name, n) for n in wanted])
         monitor.request(name)
-        return go(f"/domains/{name}")
+        return go(f"/domains/{name}/dns#domain-names")
 
     @app.post("/domains/{name}/delete")
     def delete_domain(name: str, confirm: Annotated[str, Form()] = "", me=Depends(admin)):
