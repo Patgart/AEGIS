@@ -25,7 +25,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.middleware.sessions import SessionMiddleware
 
-from . import __version__, alerts, chart, checks, claims, codes, explain, flow, origin, senders, sync, trial, watch
+from . import __version__, alerts, chart, checks, claims, codes, compare, explain, flow, origin, senders, sync, trial, watch
 from .connectors.base import StepError
 from .connectors.graph import new_certificate
 from .dnsclient import clean_domain
@@ -84,8 +84,8 @@ def _ago(value):
     return f"{minutes // 60} h ago" if minutes < 2880 else f"{minutes // 1440} days ago"
 
 
-templates.env.filters.update(time=_time, day=lambda v: _time(v, "%Y-%m-%d"), ago=_ago, loads=lambda v: json.loads(v or "null"), why=explain.why)
-templates.env.globals.update(kinds=KINDS, version=__version__)
+templates.env.filters.update(time=_time, day=lambda v: _time(v, "%Y-%m-%d"), ago=_ago, loads=lambda v: json.loads(v or "null"), why=explain.why, tags=explain.tags)
+templates.env.globals.update(kinds=KINDS, marked=compare.marked, version=__version__)
 
 
 ORDER = "CASE severity WHEN 'critical' THEN 0 WHEN 'high' THEN 1 ELSE 2 END, since DESC, domain, key"
@@ -508,6 +508,7 @@ def create_app(data_dir=None, secrets_dir=None) -> FastAPI:
             domains = [dict(r) for r in db.execute(
                 "SELECT d.*, count(DISTINCT r.id) AS reports, coalesce(sum(x.count),0) AS mails, "
                 "coalesce(sum(CASE WHEN x.dkim_aligned OR x.spf_aligned THEN x.count END),0) AS passed, "
+                "coalesce(sum(CASE WHEN x.spf_aligned THEN x.count END),0) AS spf, coalesce(sum(CASE WHEN x.dkim_aligned THEN x.count END),0) AS dkim, "
                 "(SELECT max(end) FROM reports WHERE domain=d.name) AS latest "
                 "FROM domains d LEFT JOIN reports r ON r.domain=d.name AND r.end>=? "
                 "LEFT JOIN records x ON x.report=r.id GROUP BY d.name ORDER BY d.name", (since,))]
@@ -523,16 +524,26 @@ def create_app(data_dir=None, secrets_dir=None) -> FastAPI:
             waiting = db.execute("SELECT c.*, u.name AS person FROM claims c JOIN users u ON u.id=c.user_id "
                                  "WHERE c.proven_at IS NULL AND (? OR c.user_id=?) ORDER BY c.created_at",
                                  (mine is None, me["id"])).fetchall()
+            if mine is not None:
+                domains = [d for d in domains if d["name"] in mine]
+            graph = chart.daily(db, [d["name"] for d in domains], now(), 30) if len(domains) > 1 else None
+        total = dict.fromkeys(("mails", "passed", "spf", "dkim", "again"), 0)
         for d in domains:
-            again = back.get(d["name"], (0, 0))
-            d["mails"], d["passed"] = d["mails"] - again[0], d["passed"] - again[1]
+            again = back.get(d["name"], (0, 0, 0, 0))
+            for field, less in zip(("mails", "passed", "spf", "dkim"), again):
+                d[field] -= less
+                total[field] += d[field]
+            total["again"] += again[0]
+            facts = states[d["name"]]["facts"] if d["name"] in states else {}
+            d["goal"] = senders.goal(d["name"], d["use"], facts.get("dmarc"))
+        total["both"] = total["spf"] + total["dkim"] - total["passed"]
         system = alerts.system_items(store)
         lost = any(i["key"].startswith("mailbox-lost") for i in system)
         if mine is not None:
-            domains, findings = [d for d in domains if d["name"] in mine], [f for f in findings if f["domain"] in mine]
+            findings = [f for f in findings if f["domain"] in mine]
             mailboxes, unclaimed, system = [], [], []
         return page(request, "overview.html", mailboxes=mailboxes, domains=domains, unclaimed=unclaimed, states=states,
-                    changed=changed, findings=findings[:10], more=len(findings[10:]), system=system, lost=lost, waiting=waiting,
+                    changed=changed, findings=findings[:10], more=len(findings[10:]), total=total, chart=graph, system=system, lost=lost, waiting=waiting,
                     alert_error=json.loads(store.setting("alert_error") or "null"),
                     refresh=any(m["progress"] for m in mailboxes) or any(d["name"] not in states or not
                                                                          states[d["name"]]["checked_at"] for d in domains))

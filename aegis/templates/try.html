@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "parts.html" import finding, permission, lookups %}
+{% from "parts.html" import finding, permission, lookups, compared %}
 {% block title %}Try a change - AEGIS{% endblock %}
 {% block main %}
 <p><a href="/domains/{{ d.name }}">{{ d.name }}</a></p>
@@ -35,10 +35,10 @@
 {% if result.solved %}<h3>Solved</h3><ul>{% for f in result.solved %}<li>{{ f.title }}</li>{% endfor %}</ul>{% endif %}
 {% if result.doubts %}<h3>Could not be checked</h3><ul>{% for t in result.doubts %}<li>{{ t }}</li>{% endfor %}</ul>{% endif %}
 {% if not result.same and result.verdict[0] != "bad" %}<h3>To publish</h3>
-{% if values %}<pre class="wrap" tabindex="0">{% for v in values %}{{ name }}. {% if kind == "MX" %}MX {{ v if v.endswith(".") else v + "." }}{% else %}TXT "{{ v }}"{% endif %}{{ "\n" if not loop.last }}{% endfor %}</pre>
-{% if values|map("length")|max > 255 %}<p class="muted">The text is longer than 255 characters. Some DNS providers want it split into several quoted parts.</p>{% endif %}
+{% if values|length == 1 and result.old and kind != "MX" %}{{ compared(name ~ '. TXT "' ~ result.old ~ '"', name ~ '. TXT "' ~ values[0] ~ '"') }}{% elif values %}<pre class="wrap" tabindex="0">{% for v in values %}{{ name }}. {% if kind == "MX" %}MX {{ v if v.endswith(".") else v + "." }}{% else %}TXT "{{ v }}"{% endif %}{{ "\n" if not loop.last }}{% endfor %}</pre>{% endif %}
+{% if values and values|map("length")|max > 255 %}<p class="muted">The text is longer than 255 characters. Some DNS providers want it split into several quoted parts.</p>{% endif %}
 {{ permission(result.permissions) }}
-{% else %}<p>Delete the record {{ name }}.</p>{% endif %}
+{% if not values %}<p>Delete the record {{ name }}.</p>{% endif %}
 {% if kind != "MX" %}<p class="muted">After you publish it, AEGIS compares new reports with the old ones for 14 days.</p>{% endif %}{% endif %}
 {% endif %}
 {% endblock %}

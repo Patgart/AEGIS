@@ -1,5 +1,6 @@
 """Daily results as two small bar charts with one time axis. Python calculates, the template draws."""
 
+import json
 import time
 from collections import defaultdict
 
@@ -31,11 +32,13 @@ def _bar(x, width, value, top) -> str:
 
 
 def daily(db, domain, now, longest=90) -> dict | None:
+    """One domain, or a list of domains together. DNS changes are marked only for one."""
+    names = json.dumps([domain] if isinstance(domain, str) else list(domain))
     days = defaultdict(lambda: [0, 0])
     for row in db.execute(
             "SELECT (r.begin + r.end) / 2 / 86400 AS day, sum(x.count) AS mails, "
             "sum(CASE WHEN x.dkim_aligned OR x.spf_aligned THEN 0 ELSE x.count END) AS failed "
-            "FROM records x JOIN reports r ON r.id=x.report WHERE r.domain=? AND r.end>=? GROUP BY 1", (domain, now - longest * DAY)):
+            "FROM records x JOIN reports r ON r.id=x.report WHERE r.domain IN (SELECT value FROM json_each(?)) AND r.end>=? GROUP BY 1", (names, now - longest * DAY)):
         if row["day"] <= now // DAY:
             days[row["day"]] = [row["mails"], row["failed"]]
     if not days:
@@ -58,7 +61,7 @@ def daily(db, domain, now, longest=90) -> dict | None:
             {"path": _bar(middle(d) - width / 2, width, v[index], top) if v[index] else "", "x": round(middle(d) - slot / 2, 1),
              "tip": f"{date(d)}: {v[0]:,} mails, {v[1]:,} fail"} for d, v in sorted(days.items()) if d >= first]})
     marks = defaultdict(list)
-    for c in db.execute("SELECT kind, name, at FROM dns_changes WHERE domain=? AND at>=? ORDER BY at", (domain, first * DAY)):
+    for c in db.execute("SELECT kind, name, at FROM dns_changes WHERE domain=? AND at>=? ORDER BY at", (domain if isinstance(domain, str) else None, first * DAY)):
         marks[c["at"] // DAY].append(f"{c['kind']} of {c['name']}")
     return {"panels": panels, "slot": round(slot, 1), "width": WIDTH, "height": HEIGHT, "left": LEFT, "base": HEIGHT - BOTTOM, "topline": TOP,
             "ticks": [{"x": round(middle(d), 1), "text": date(d), "at": at} for d, at in

@@ -540,3 +540,35 @@ def test_drop_of_one_service_inside_a_large_provider(store, site):
     site.look()
     with store.db() as db:
         assert f"news.{D} through mailer.net fell" in db.execute("SELECT text FROM findings WHERE key='sender-drop'").fetchone()["text"]
+
+
+def test_picture_of_one_sender(store, site):
+    """The four shares tell a missing signature from one under a foreign name."""
+    end = int(time.time())
+    with store.db() as db:
+        sync.save_report(db, 1, D, {
+            "policy_domain": D, "org": "google.com", "report_id": "how", "begin": end - 86399, "end": end, "policy": {"p": "none"}, "records": [
+                {"ip": "8.8.7.7", "count": 100, "disposition": "none", "dkim_aligned": False, "spf_aligned": False, "header_from": D,
+                 "dkim": [{"domain": "service.net", "result": "fail"}, {"domain": "service.net", "result": "pass"}],
+                 "spf": [{"domain": "service.net", "result": "softfail"}]}]})
+        found = {g["sender"]: g for g in senders.groups(db, D)}["8.8.7.0/24"]
+    assert (found["sealed"], found["dkim"], found["sent"], found["spf"]) == (100, 0, 0, 0)
+    assert found["how"].startswith("The signature is valid, but never under your own")
+
+
+def test_goal_follows_the_use():
+    def goal(use, policy, more="", source=D):
+        return senders.goal(D, use, {"policy": policy, "from": source, "record": f"v=DMARC1; p={policy}{more}"})
+    assert goal("", "none") == "" and goal("people", "none", source="com") == "" and senders.goal(D, "people", None) == ""
+    assert goal("people", "none") == "quarantine" and goal("systems", "quarantine") == "reject"
+    assert goal("people", "quarantine") == goal("people", "reject") == goal("none", "reject") == "reached"
+    assert goal("people", "quarantine", "; t=y") == "quarantine"
+
+
+def test_advice_names_the_policy_after_an_spf_change(store, site):
+    report(store, "8.8.1.7", 100)
+    with store.db() as db:
+        db.execute("INSERT INTO dns_changes (domain, kind, name, old, new, at) VALUES (?,'SPF',?,'[]','[]',?)", (D, D, int(time.time()) - DAY))
+    step = site.look()[1]
+    assert any("last SPF change" in t for t in step["todo"])
+    assert step["policy"] and step["target"] and step["old"].startswith(f"_dmarc.{D}. TXT")
