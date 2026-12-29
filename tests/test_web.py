@@ -380,3 +380,12 @@ def test_new_versions_and_old_images_are_shown_but_not_mailed(admin, monkeypatch
     (tmp_path / "built").write_text(str(int(time.time()) - 60 * 86400))
     monkeypatch.setenv("AEGIS_BUILT", str(tmp_path / "built"))
     assert "lacks recent security updates" in admin.get("/").text
+
+
+def test_subdomains_stand_below_their_main_domain():
+    rows = web.families([{"name": n} for n in (
+        "alone.b.com", "example.co.uk", "mail.a.com", "news.z.net", "shop.z.net", "a.com", "x.mail.a.com", "other.co.uk", "co.uk")])
+    assert [(r["name"], r.get("below"), r.get("missing", False)) for r in rows] == [
+        ("a.com", False, False), ("mail.a.com", True, False), ("x.mail.a.com", True, False), ("alone.b.com", False, False),
+        ("co.uk", False, False), ("example.co.uk", False, False), ("other.co.uk", False, False),
+        ("z.net", None, True), ("news.z.net", True, False), ("shop.z.net", True, False)]
