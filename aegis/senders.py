@@ -384,7 +384,8 @@ def advice(db, domain, state, senders, use="") -> dict | None:
         todo.append(f"Repair your own senders whose mail fails: {', '.join(own[:5])}{' and others' if len(own) > 5 else ''}.")
     if target == "reject" and (bare := [g["sender"] for g in basis if spf_only(g)]):
         todo.append(f"Let {_names(bare, str)} sign with DKIM. The standard demands signatures for p=reject, because forwarded mail passes only with them.")
-    if serious := [r["title"] for r in db.execute("SELECT key, title FROM findings WHERE domain=?", (domain,)) if r["key"].startswith(SERIOUS)]:
+    if serious := [r["title"] for r in db.execute("SELECT key, title FROM findings WHERE domain=?", (domain,)) if r["key"].startswith(SERIOUS)
+                                       and r["key"] not in ("spf-ptr", "spf-ignored")]:
         todo.append(f"Solve first: {serious[0]}{f' and {len(serious) - 1} more' if len(serious) > 1 else ''}.")
     for change in db.execute("SELECT kind, outcome FROM dns_changes WHERE domain=? AND kind IN ('SPF','DKIM') AND at>=?", (domain, at - 14 * DAY)):
         if json.loads(change["outcome"] or '{"state":"watching"}')["state"] == "watching":

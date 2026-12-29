@@ -287,25 +287,41 @@ def _spf(r, dns, domain):
                   f'{domain}. TXT "v=spf1 -all"')
         return None
     tree = spf.tree(dns, domain, text)
-    r.facts["spf"] = {"lookups": tree.lookups}
+    r.facts["spf"] = {"lookups": tree.lookups, "void": len(tree.void), "entries": tree.entries, "certain": not tree.unknown,
+                      "size": spf.size(domain, answer.values)}
     if tree.unknown:
         r.doubt("mail", "A part of the SPF record could not be read.")
     if tree.bad:
-        where, word = tree.bad[0]
+        where, word, reason = tree.bad[0]
         r.add("spf-syntax", "mail", "high", "The SPF record contains an error",
-              f"{where} contains '{word[:100]}'. SPF fails for all mail.", "Correct this entry.")
+              f"{where} contains '{word[:100]}'. {reason + ' ' if reason else ''}SPF fails for all mail.", "Correct or remove this entry.")
     if tree.lookups > spf.MAX_LOOKUPS:
         r.add("spf-lookups", "mail", "high", f"SPF needs {tree.lookups} DNS lookups, but only 10 are allowed",
               "Many receivers stop at the tenth lookup and treat SPF as failed.",
-              "Remove entries for services you no longer use, or move a service to a subdomain.")
+              "Remove entries for services you no longer use, or move a service to a subdomain. The DNS page shows how many lookups each entry needs.")
+    if len(tree.void) > spf.MAX_VOID:
+        r.add("spf-void", "mail", "high", f"{len(tree.void)} SPF entries find nothing, but only 2 may",
+              f"No DNS record answers for {', '.join(tree.void[:5])}. Receivers that follow the standard then treat SPF as failed.",
+              "Remove these entries or correct the names.")
+    for name, count in tree.crowded:
+        r.add(f"spf-mx:{name}", "mail", "high", f"The mx entry for {name} leads to {count} mail servers, but only 10 are allowed",
+              "Receivers that follow the standard then treat SPF as failed.", "Replace the mx entry with the addresses of the servers that send mail.")
+    own = spf.parse(text)
+    kinds = [m for _, m, _, _ in own.terms]
+    if "ptr" in kinds:
+        r.add("spf-ptr", "mail", "medium", "SPF uses the outdated ptr entry",
+              "The standard says that ptr should no longer be published.", "Replace it with the addresses or names of your servers.")
+    if "all" in kinds and (kinds[-1] != "all" or own.redirect):
+        r.add("spf-ignored", "mail", "medium", "Receivers ignore a part of the SPF record",
+              "They stop at 'all'. Entries after it and a redirect have no effect.",
+              "Move the entries you need in front of 'all' and delete the rest.")
     for name, trouble in tree.names:
         if trouble in ("none", "multiple"):
             r.add(f"spf-include:{name}", "mail", "high", f"SPF refers to {name}, which has no valid SPF record",
                   "SPF fails for mail that is checked against this entry.", "Correct or remove this entry.")
-    last = spf.parse(text).terms[-1:]
-    if last and last[0][1] == "all" and last[0][0] in ("", "+"):
+    if "all" in kinds and own.terms[kinds.index("all")][0] in ("", "+"):
         r.add("spf-all", "forgery", "high", "SPF allows every server in the world to send as you",
-              "The record ends with +all.", "Replace it with ~all.")
+              "The record contains +all.", "Replace it with ~all.")
     return None
 
 

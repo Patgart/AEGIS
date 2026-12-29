@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "parts.html" import finding, permission %}
+{% from "parts.html" import finding, permission, lookups %}
 {% block title %}Try a change - AEGIS{% endblock %}
 {% block main %}
 <p><a href="/domains/{{ d.name }}">{{ d.name }}</a></p>
@@ -29,6 +29,7 @@
 <ul>{% for s in rows[:20] %}<li>{{ s.sender }}: {{ "{:,}".format(s.mails) }} mails{% if s.decision %}, {{ names[s.decision]|lower }}{% endif %}</li>{% endfor %}{% if rows|length > 20 %}<li>{{ rows|length - 20 }} more senders</li>{% endif %}</ul>{% endfor %}
 {% if m.unclear %}<p>{{ "{:,}".format(m.unclear) }} mails are not certain. {% if kind == "DKIM" %}AEGIS cannot see which private key your system signs with. Change the key there at the same time, or publish the new key under a new name first.{% else %}A part of the SPF check could not be calculated.{% endif %}</p>{% endif %}
 {% else %}<p>No reports cover the last 30 days.</p>{% endif %}
+{{ lookups(result.spf) }}
 {% if result.new %}<h3>New findings</h3><ol class="findings">{% for f in result.new %}{{ finding(f) }}{% endfor %}</ol>{% endif %}
 {% if result.solved %}<h3>Solved</h3><ul>{% for f in result.solved %}<li>{{ f.title }}</li>{% endfor %}</ul>{% endif %}
 {% if result.doubts %}<h3>Could not be checked</h3><ul>{% for t in result.doubts %}<li>{{ t }}</li>{% endfor %}</ul>{% endif %}

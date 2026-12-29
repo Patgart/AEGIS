@@ -2,7 +2,7 @@
 
 AEGIS is a self-hosted DMARC and DNS security monitor.
 
-**Version 0.14.1 is a test version.** It reads DMARC reports from existing mailboxes without changing them, checks the DNS of your domains every hour and shows what to fix. It compares the reports for 14 days after each change and can send alerts by email, also when a working sender starts to fail or a new sender fails. It shows the way of your mail over the sending networks to the receivers, explains each finding, lets you sort the senders and tells you when a stricter DMARC policy is safe. Other people can add their own domains after they prove control of them.
+**Version 0.15.0 is a test version.** It reads DMARC reports from existing mailboxes without changing them, checks the DNS of your domains every hour and shows what to fix. It compares the reports for 14 days after each change and can send alerts by email, also when a working sender starts to fail or a new sender fails. It shows the way of your mail over the sending networks to the receivers, explains each finding, lets you sort the senders and tells you when a stricter DMARC policy is safe. Other people can add their own domains after they prove control of them.
 
 ## Start
 
@@ -57,6 +57,8 @@ Add a domain on the overview. AEGIS then checks it every hour and answers four q
 | Mail | SPF, DKIM keys in use, mail servers, MTA-STS, and whether today's SPF still covers the senders of the last 30 days |
 | Names | Aliases and SPF entries that lead to names others could take over |
 | DNS | Name servers and DNSSEC |
+
+For SPF, the DNS page shows how many of the ten allowed DNS lookups the record needs and which entries use them, including the entries inside an include. AEGIS also checks the other limits of RFC 7208: one record per name, at most two lookups without a result, at most ten servers behind an mx entry, no entry that leads back to itself, no duplicate modifiers, no entries after `all`, and no `ptr`. It mentions when the TXT records of the name are larger than the standard advises.
 
 AEGIS never changes DNS. If something could not be checked, the column says so and is not shown as good. A change in DNS is listed after AEGIS has seen it twice.
 

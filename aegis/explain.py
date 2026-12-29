@@ -33,6 +33,13 @@ WHY = {
     "spf-syntax": "One wrong entry makes the whole record invalid, not only this entry. Mail that relies on SPF then fails DMARC.",
     "spf-lookups": "Each include, a or mx entry costs receivers a DNS lookup. The standard allows ten, to protect DNS from overload. "
                    "Beyond that, SPF counts as an error for all your mail, even from servers that are listed correctly.",
+    "spf-void": "Entries for names that no longer exist are often left over from old services. The standard lets receivers stop after two "
+                "lookups without a result. SPF then counts as an error for all your mail.",
+    "spf-mx": "To check an mx entry, receivers look up every mail server it names. The standard allows ten. With more, SPF counts as an "
+              "error, even for servers that are listed correctly.",
+    "spf-ptr": "ptr is slow and unreliable, because it depends on the reverse DNS of each sending server. Some receivers skip it, so mail "
+               "that relies on it may fail.",
+    "spf-ignored": "A server that is listed only in the ignored part is not permitted, although the record seems to name it.",
     "spf-include": "Receivers must read this entry to judge your mail. When it is not valid, the check ends with an error, so also "
                    "senders that are listed after it fail.",
     "spf-all": "SPF is meant to name your servers. This record names all servers of the world, so forged mail passes SPF, and "
@@ -83,9 +90,10 @@ POINTS = (
      "says about your mail. An address at another domain needs a permission record there."),
     ("mail", "Mail servers", ("mx-dead", "dead:mx"), ("MX",),
      "MX records name the servers that receive your mail. AEGIS checks that each has an address."),
-    ("mail", "SPF record", ("spf-multiple", "spf-missing", "spf-syntax", "spf-lookups", "spf-include", "spf-all"), ("SPF",),
+    ("mail", "SPF record", ("spf-multiple", "spf-missing", "spf-syntax", "spf-lookups", "spf-include", "spf-all", "spf-void", "spf-mx", "spf-ptr",
+                            "spf-ignored"), ("SPF",),
      "SPF lists the servers that may send for your domain. There may be only one record, it must be free of errors, and receivers "
-     "may need at most ten DNS lookups to read it."),
+     "may need at most ten DNS lookups to read it. At most two of them may find nothing, and an mx entry may lead to at most ten servers."),
     ("mail", "SPF covers your senders", ("spf-misses-sender",), ("SPF",),
      "AEGIS takes the senders that passed SPF in the last 30 days and checks each against today's record. This shows a lost entry "
      "before the next reports arrive."),
@@ -153,7 +161,7 @@ def points(state, findings, records) -> list[dict]:
         elif reason := _no_evidence(title, facts):
             tag, short = "info", reason
         else:
-            tag, short = "good", "OK"
+            tag, short = "good", f"OK, {_lookups(facts['spf'])} lookups" if title == "SPF record" and facts.get("spf") else "OK"
         result.append({"area": area, "title": title, "tag": tag, "short": short, "text": text, "detail": _detail(title, facts, values)})
     return result
 
@@ -170,6 +178,10 @@ def _no_evidence(title, facts) -> str:
     return ""
 
 
+def _lookups(found) -> str:
+    return f"{'' if found.get('certain', True) else 'at least '}{found['lookups']} of 10"
+
+
 def _detail(title, facts, values) -> str:
     """What AEGIS saw for this domain."""
     if title == "DMARC policy" and facts.get("dmarc"):
@@ -180,7 +192,13 @@ def _detail(title, facts, values) -> str:
     if title == "Mail servers":
         return f"{len(values.get('MX', []))} found." if values.get("MX") else "None are named."
     if title == "SPF record" and facts.get("spf"):
-        text, unused = f"It needs {facts['spf']['lookups']} of 10 allowed lookups.", facts["spf"].get("unused")
+        found = facts["spf"]
+        text, unused = f"It needs {_lookups(found)} allowed lookups.", found.get("unused")
+        if "void" in found:
+            text += f" {found['void'] or 'None'} of them {'find' if found['void'] > 1 else 'finds'} nothing, 2 are allowed."
+        if found.get("size", 0) > 450:
+            text += (f" All TXT records of this name together need about {found['size']} bytes. The standard advises to stay below 450, because "
+                     "some networks lose larger answers. Delete TXT records that no service needs any more.")
         if unused:
             text += (f" No mail in the reports of the last 90 days needed {', '.join(unused[:5])}. If you no longer use the service, remove the "
                      "entry. Everybody it allows can send as you. Mail inside your company or to receivers without reports is not visible here.")

@@ -152,6 +152,39 @@ def test_spf_lookup_limit(server):
     assert "spf-lookups" in found(run(server))
 
 
+def test_spf_lookups_are_listed_with_their_entries(server):
+    server.records["outer.example.net", "TXT"] = ['"v=spf1 include:inner.example.net a:mail.example.com -all"']
+    server.records["inner.example.net", "TXT"] = ['"v=spf1 mx:example.com ip4:9.9.9.9 -all"']
+    server.records[D, "TXT"] = ['"v=spf1 mx include:outer.example.net -all a:later.example.com"', ""]
+    server.records[D, "TXT"][1] = '"' + "x" * 250 + '" "' + "y" * 250 + '"'
+    r = run(server)
+    spf_ = r.facts["spf"]
+    assert [(e["depth"], e["text"], e["lookups"]) for e in spf_["entries"]] == [
+        (0, "mx", 1), (0, "include:outer.example.net", 4), (1, "include:inner.example.net", 2), (2, "mx:example.com", 1), (1, "a:mail.example.com", 1)]
+    assert spf_["lookups"] == 5 and spf_["void"] == 0 and spf_["certain"] and 550 < spf_["size"] < 700
+    assert found(r) == {"spf-ignored": "medium"}, "an entry after all needs no lookup"
+    server.records["inner.example.net", "FAIL"] = [""]
+    r = run(server)
+    assert not r.facts["spf"]["certain"] and r.unknown["mail"]
+
+
+def test_other_spf_limits(server):
+    def keys(record):
+        server.records[D, "TXT"] = [f'"{record}"']
+        return found(run(server))
+    assert "spf-void" not in keys("v=spf1 a:no1.example.com a:no2.example.com -all")
+    assert keys("v=spf1 a:no1.example.com a:no2.example.com mx:no3.example.com -all")["spf-void"] == "high"
+    assert keys("v=spf1 mx ptr -all") == {"spf-ptr": "medium"}
+    assert keys("v=spf1 mx include:example.com -all")["spf-syntax"] == "high"
+    assert keys("v=spf1 redirect=example.net redirect=example.net")["spf-syntax"] == "high"
+    assert keys("v=spf1 a/33 -all")["spf-syntax"] == "high" and "spf-syntax" not in keys("v=spf1 a/32//128 -all")
+    assert keys("v=spf1 +all mx")["spf-all"] == "high"
+    server.records["big.example.net", "MX"] = [f"10 m{i}.example.net." for i in range(11)]
+    assert keys("v=spf1 mx:big.example.net -all")["spf-mx:big.example.net"] == "high"
+    server.records["big.example.net", "MX"].pop()
+    assert "spf-mx:big.example.net" not in keys("v=spf1 mx:big.example.net -all")
+
+
 # --- reports against DNS --------------------------------------------------------------------
 
 def test_sender_missing_from_todays_spf(server):
