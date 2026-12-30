@@ -126,7 +126,7 @@ def test_removed_domain_leaves_nothing(watched):
     m.check(D)
     sync.remove_domain(store, D)
     m.check(D)  # a check that was already running
-    for table in ("domain_state", "dns_records", "findings", "dns_changes"):
+    for table in ("domain_state", "dns_records", "findings", "acknowledged", "dns_changes"):
         assert rows(store, f"SELECT * FROM {table}") == [], table
 
 

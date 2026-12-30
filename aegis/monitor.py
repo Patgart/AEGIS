@@ -225,9 +225,30 @@ class Monitor:
             if pending:
                 db.execute("UPDATE domain_state SET due=min(due,?) WHERE domain=?", (started + CONFIRM, domain))
             db.execute("DELETE FROM findings WHERE domain=?", (domain,))
-            db.executemany("INSERT OR IGNORE INTO findings VALUES (?,?,?,?,?,?,?,?,?,?)", [
+            db.executemany("INSERT OR IGNORE INTO findings (domain, key, area, severity, title, text, fix, record, since, seen, about) "
+                           "VALUES (?,?,?,?,?,?,?,?,?,?,?)", [
                 (domain, f["key"], f["area"], f["severity"], f["title"], f["text"], f["fix"], f["record"],
-                 known[f["key"]]["since"] if f["key"] in known else started, seen[f["key"]]) for f in result.findings])
+                 known[f["key"]]["since"] if f["key"] in known else started, seen[f["key"]], f["about"])
+                for f in result.findings])
+            self._acknowledged(db, domain, result, failed)
+
+    @staticmethod
+    def _acknowledged(db, domain, result, failed):
+        """Somebody accepted a finding as it was then. Show it again when it got worse, names something new, or was over in between."""
+        if result.internal:  # nothing could be checked
+            return
+        present = {f["key"]: f for f in result.findings}
+        for old in db.execute("SELECT * FROM acknowledged WHERE domain=?", (domain,)).fetchall():
+            f = present.get(old["key"])
+            if f is None:
+                ended = old["area"] not in failed
+            else:
+                worse = checks.SEVERITIES.index(f["severity"]) < checks.SEVERITIES.index(old["severity"])
+                ended = worse or old["about"] is not None and bool(set(json.loads(f["about"] or "[]")) - set(json.loads(old["about"])))
+                if old["about"] is None:  # acknowledged before the first check after the update
+                    db.execute("UPDATE acknowledged SET about=? WHERE domain=? AND key=?", (f["about"], domain, old["key"]))
+            if ended:
+                db.execute("DELETE FROM acknowledged WHERE domain=? AND key=?", (domain, old["key"]))
 
     @staticmethod
     def _remember(db, domain, records, at) -> bool:

@@ -27,7 +27,8 @@
 <h2>{{ "Open problems" if one else "Serious problems" }}</h2>
 {% if problems %}<ul class="findings">{% for f in problems[:20] %}<li>{{ sev(f.severity) }}<div><div class="title">{{ f.title }}</div>{% if not one %}<small>{{ f.domain }}</small>{% endif %}<p>{{ f.key|why }}</p><small>Open since {{ f.since|day }}</small></div></li>{% endfor %}</ul>{% if problems|length > 20 %}<p class="muted">{{ problems|length - 20 }} more are in AEGIS.</p>{% endif %}
 {% elif found|rejectattr("checked")|list %}<p>Not all domains have been checked yet.</p>
-{% else %}<p>None was found in the parts AEGIS could check.</p>{% endif %}
+{% else %}<p>{{ "No other" if found|selectattr("acknowledged")|list else "None" }} was found in the parts AEGIS could check.</p>{% endif %}
+{% set known = found|sum(attribute="acknowledged", start=[]) %}{% if known %}<p class="muted">{{ known|length }} acknowledged {{ "issue is" if known|length == 1 else "issues are" }} not counted here{% if one %}: {% for f in known %}{{ f.title }}{% if f.note %} ({{ f.note }}){% endif %}{{ "; " if not loop.last }}{% endfor %}{% endif %}.</p>{% endif %}
 
 {% if chart %}<h2>Mail in the last 30 days</h2>{{ plots(chart) }}
 <p class="muted">Reports arrive one or two days later, so the latest days are incomplete.</p>{% endif %}

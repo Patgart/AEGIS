@@ -28,7 +28,7 @@ def config(server, **more):
 
 def finding(store, key="k", severity="high", confirmed=True, domain=D):
     with store.db() as db:
-        db.execute("INSERT OR REPLACE INTO findings VALUES (?,?,?,?,?,?,?,?,?,?)",
+        db.execute("INSERT OR REPLACE INTO findings (domain, key, area, severity, title, text, fix, record, since, seen) VALUES (?,?,?,?,?,?,?,?,?,?)",
                    (domain, key, "mail", severity, f"Title {key}", "Text ü", "Fix", "", 1000, 1000))
         db.execute("INSERT OR REPLACE INTO domain_state (domain, checked_at) VALUES (?,?)", (domain, 2000 if confirmed else 1000))
 

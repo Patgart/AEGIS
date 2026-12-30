@@ -8,7 +8,7 @@
 <section class="plate" aria-label="State and next step"><div><h2>State</h2>
 {% if not domains %}<p class="big">{% if me.role == "admin" and not mailboxes %}AEGIS is not connected yet.{% else %}No domain has been added yet.{% endif %}</p>
 {% else %}{% set urgent = counts.critical + counts.high %}
-<p class="big">{% if counts.critical %}{{ counts.critical }} critical {{ "issue needs" if counts.critical == 1 else "issues need" }} you now.{% elif urgent %}{{ urgent }} important {{ "issue is" if urgent == 1 else "issues are" }} open.{% else %}Nothing critical or high was found in the parts AEGIS could check.{% endif %}</p>
+<p class="big">{% if counts.critical %}{{ counts.critical }} critical {{ "issue needs" if counts.critical == 1 else "issues need" }} you now.{% elif urgent %}{{ urgent }} important {{ "issue is" if urgent == 1 else "issues are" }} open.{% else %}{% if known|rejectattr("severity", "equalto", "medium")|list %}No other critical or high issue was found{% else %}Nothing critical or high was found{% endif %} in the parts AEGIS could check.{% endif %}</p>
 <p class="muted">{% if listed %}{% if counts.critical %}{{ counts.critical }} critical, {% endif %}{{ counts.high }} high and {{ counts.medium }} medium, in {{ troubled }} of {{ domains|length }} {{ "domain" if domains|length == 1 else "domains" }}. {% endif %}{% if total.mails %}<strong>{{ pct(total.passed, total.mails) }}</strong> of {{ "{:,}".format(total.mails) }} mails in the last 30 days pass DMARC, {{ "{:,}".format(total.mails - total.passed) }} fail.{% else %}No reports cover the last 30 days.{% endif %}</p>{% endif %}</div>
 <div><h2>Next step</h2>
 {% if me.role == "admin" and not mailboxes %}<p class="big">Connect the mailbox that receives your DMARC reports.</p><p class="muted">AEGIS only reads it.</p><p class="acts"><a class="button" href="/mailboxes/new">Add mailbox</a></p>
@@ -26,8 +26,9 @@
 <div class="sh"><h2>Issues</h2><p class="muted">Most urgent first</p></div>
 {% if listed > 1 %}<div class="tools">{% if findings|length > 5 %}<input class="js-only" id="ifind" type="search" placeholder="Filter by domain or word" aria-label="Filter the issues" autocomplete="off" data-filter="#issues > li">{% endif %}
 <nav class="seg" aria-label="Severity"><a href="/"{% if not severity %} aria-current="page"{% endif %}>All {{ listed }}</a>{% for s, n in counts.items() if n %}<a href="/?severity={{ s }}"{% if s == severity %} aria-current="page"{% endif %}>{{ sign(s) }}{{ s|capitalize }} {{ n }}</a>{% endfor %}</nav></div>{% endif %}
-{% if findings %}{{ issues(findings, true) }}<p class="none" id="ifind-none" hidden>No issue contains this.</p>{% else %}<p>No open issue has this severity.</p>{% endif %}
+{% if findings %}{{ issues(findings, true, back=severity or "all") }}<p class="none" id="ifind-none" hidden>No issue contains this.</p>{% else %}<p>No open issue has this severity.</p>{% endif %}
 {% if more %}<p class="muted">{{ more }} more are listed on the domain pages.</p>{% endif %}{% endif %}
+{% if known %}<p class="muted">{{ known|length }} acknowledged {{ "issue is" if known|length == 1 else "issues are" }} left out:{% for name, some in known|groupby("domain") %} <a href="/domains/{{ name }}#acknowledged">{{ some|length }} at {{ wide_name(name) }}</a>{{ "," if not loop.last else "." }}{% endfor %}</p>{% endif %}
 <h2 id="domains">Domains</h2>
 {% if domains %}
 <div class="scroll"><table class="dt">

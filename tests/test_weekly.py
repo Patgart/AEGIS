@@ -45,8 +45,8 @@ def test_text(store):
         domain(db)
         domain(db, "calm.example", "reject")
         trusted_report(db, D, report(fail=10))
-        db.execute("INSERT INTO findings VALUES (?,?,?,?,?,?,?,?,?,?)", (D, "k", "mail", "high", "A big problem", "t", "f", "", 1, 1))
-        db.execute("INSERT INTO findings VALUES (?,?,?,?,?,?,?,?,?,?)", (D, "m", "mail", "medium", "A small one", "t", "f", "", 1, 1))
+        db.execute("INSERT INTO findings (domain, key, area, severity, title, text, fix, record, since, seen) VALUES (?,?,?,?,?,?,?,?,?,?)", (D, "k", "mail", "high", "A big problem", "t", "f", "", 1, 1))
+        db.execute("INSERT INTO findings (domain, key, area, severity, title, text, fix, record, since, seen) VALUES (?,?,?,?,?,?,?,?,?,?)", (D, "m", "mail", "medium", "A small one", "t", "f", "", 1, 1))
         db.execute("INSERT INTO dns_changes (domain, kind, name, old, new, at, outcome) VALUES (?,?,?,?,?,?,?)",
                    (D, "SPF", D, "[]", "[]", int(time.time()) - 20 * DAY, '{"state": "harm"}'))
         subject, text = weekly.compose(db, None, "https://aegis.example")
@@ -119,7 +119,7 @@ def test_a_failing_weekly_mail_does_not_stop_alerts(store, smtp, monkeypatch):
 
 
 def test_next_step_words():
-    base = {"checked": True, "internal": False, "findings": [], "step": None}
+    base = {"checked": True, "internal": False, "findings": [], "acknowledged": [], "step": None}
     say = lambda **more: status.next_step({**base, **more})  # noqa: E731
     step = {"state": "ready", "policy": "none", "target": "quarantine", "ask": 0, "untrusted": False, "todo": []}
     assert say(step=step) == ("act", "Ready: the policy can change from none to quarantine.")

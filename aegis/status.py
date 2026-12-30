@@ -3,11 +3,12 @@
 import json
 
 from . import incoming, senders
+from .checks import SEVERITIES
 from .store import now
 
 DAY = 86400
 STALE = 3 * 3600
-ORDER = "CASE severity WHEN 'critical' THEN 0 WHEN 'high' THEN 1 ELSE 2 END, since DESC, domain, key"
+ORDER = "CASE f.severity WHEN 'critical' THEN 0 WHEN 'high' THEN 1 ELSE 2 END, f.since DESC, f.domain, f.key"  # f is the table findings
 # What the policy means for forged mail: (tag, words)
 PROTECTION = {"reject": ("good", "Forged mail is refused"), "quarantine": ("good", "Forged mail goes to spam"),
               "none": ("warn", "Forged mail is only reported, not stopped"), "": ("bad", "Forged mail is not stopped and not reported")}
@@ -28,6 +29,25 @@ def state(row) -> dict:
     return {**result, "checked_at": row["checked_at"]}
 
 
+def findings(db, domain=None) -> tuple[list[dict], list[dict]]:
+    """(open, acknowledged) findings of one domain, or of all. Acknowledged ones also say by whom, when and why."""
+    rows = [dict(r) for r in db.execute(
+        "SELECT f.*, a.person, a.at, a.note FROM findings f LEFT JOIN acknowledged a ON a.domain=f.domain AND a.key=f.key "
+        f"WHERE f.domain IN (SELECT name FROM domains) AND (? IS NULL OR f.domain=?) ORDER BY {ORDER}", (domain, domain))]
+    return [r for r in rows if r["person"] is None], [r for r in rows if r["person"] is not None]
+
+
+def shown_areas(areas, opened, acknowledged) -> dict:
+    """The results as the pages show them: without acknowledged findings, but never as OK because of them."""
+    result = dict(areas)
+    for area in {f["area"] for f in acknowledged} & areas.keys():
+        left = [f["severity"] for f in opened if f["area"] == area]
+        known = sum(f["area"] == area for f in acknowledged)
+        worst = next((s for s in SEVERITIES if s in left), None)
+        result[area] = {**areas[area], "state": worst or "acknowledged", "text": f"{left.count(worst)} {worst}" if worst else f"{known} acknowledged"}
+    return result
+
+
 def collect(db, names=None) -> list[dict]:
     """One entry for each of these domains, or for all. The numbers are those of the domain page."""
     back, result = senders.returned(db), []
@@ -46,8 +66,8 @@ def collect(db, names=None) -> list[dict]:
         s = {"name": name, "use": d["use"], "checked": checked, "internal": bool(current and current["internal"]), "areas": current["areas"] if current else {},
              "facts": facts, "policy": policy, "ask": sum(g["ask"] for g in found), "step": step,
              "mails": sum(g["mails"] for g in found) - again[0], "passed": sum(g["passed"] for g in found) - again[1],
-             "latest": db.execute("SELECT max(end) FROM reports WHERE domain=?", (name,)).fetchone()[0],
-             "findings": [dict(f) for f in db.execute(f"SELECT * FROM findings WHERE domain=? ORDER BY {ORDER}", (name,))]}
+             "latest": db.execute("SELECT max(end) FROM reports WHERE domain=?", (name,)).fetchone()[0]}
+        s["findings"], s["acknowledged"] = findings(db, name)
         s["serious"] = [f for f in s["findings"] if f["severity"] != "medium"]
         s["protection"] = protection(s)
         s["incoming"] = incoming.short(facts)
@@ -65,13 +85,13 @@ def protection(s) -> tuple[str, str]:
     unknown = s["areas"].get("forgery", {}).get("state") == "unknown" and not policy
     if not s["checked"] or s["internal"] or unknown:
         return "info", "Not known yet"
-    keys = {f["key"] for f in s["findings"]}
+    keys = {f["key"] for f in s["findings"] + s["acknowledged"]}  # to accept a hole does not close it
     return next((h[1:] for h in HOLES if h[0] in keys), PROTECTION.get(policy, PROTECTION[""]))
 
 
 def next_step(s) -> tuple[str, str]:
     """(act, wait, done or none; one sentence) about the DMARC policy."""
-    step, keys = s["step"], {f["key"] for f in s["findings"]}
+    step, keys = s["step"], {f["key"] for f in s["findings"] + s["acknowledged"]}
     if not s["checked"]:
         return "none", "AEGIS has not checked this domain yet."
     if s["internal"]:

@@ -317,7 +317,8 @@ def create_app(data_dir=None, secrets_dir=None) -> FastAPI:
             mine = claims.allowed(db, me)
             rows = [dict(r) for r in db.execute(
                 "SELECT d.name, count(f.key) AS open, min(CASE f.severity WHEN 'critical' THEN 0 WHEN 'high' THEN 1 WHEN 'medium' THEN 2 END) AS worst, "
-                "s.checked_at FROM domains d LEFT JOIN findings f ON f.domain=d.name LEFT JOIN domain_state s ON s.domain=d.name GROUP BY d.name")
+                "s.checked_at FROM domains d LEFT JOIN findings f ON f.domain=d.name "
+                "AND NOT EXISTS (SELECT 1 FROM acknowledged a WHERE a.domain=f.domain AND a.key=f.key) LEFT JOIN domain_state s ON s.domain=d.name GROUP BY d.name")
                     if mine is None or r["name"] in mine]
         for r in rows:
             r["worst"] = checks.SEVERITIES[r["worst"]] if r["open"] else ""
@@ -583,7 +584,7 @@ def create_app(data_dir=None, secrets_dir=None) -> FastAPI:
     def overview(request: Request, severity: str = "", me=Depends(user)):
         return overview_page(request, me, severity=severity if severity in checks.SEVERITIES else "")
 
-    def overview_page(request, me, status=200, error="", typed="", severity=""):
+    def overview_page(request, me, code=200, error="", typed="", severity=""):
         since = now() - 30 * 86400
         with store.db() as db:
             mailboxes = db.execute("SELECT * FROM mailboxes ORDER BY name").fetchall()
@@ -600,7 +601,7 @@ def create_app(data_dir=None, secrets_dir=None) -> FastAPI:
             states = {r["domain"]: state(r) for r in db.execute("SELECT * FROM domain_state")}
             # With max(), SQLite takes the other columns from the same row.
             changed = {r["domain"]: dict(r) for r in db.execute("SELECT domain, max(at) AS at, outcome FROM dns_changes GROUP BY domain")}
-            findings = db.execute(f"SELECT * FROM findings WHERE domain IN (SELECT name FROM domains) ORDER BY {ORDER}").fetchall()
+            findings, known = status.findings(db)
             back = senders.returned(db)
             mine = claims.allowed(db, me)
             waiting = db.execute("SELECT c.*, u.name AS person FROM claims c JOIN users u ON u.id=c.user_id "
@@ -622,9 +623,11 @@ def create_app(data_dir=None, secrets_dir=None) -> FastAPI:
         system = alerts.system_items(store)
         lost = any(i["key"].startswith("mailbox-lost") for i in system)
         if mine is not None:
-            findings = [f for f in findings if f["domain"] in mine]
+            findings, known = ([f for f in some if f["domain"] in mine] for some in (findings, known))
             mailboxes, unclaimed, system = [], [], []
-        return page(request, "overview.html", status, error=error, typed=typed, mailboxes=mailboxes, domains=domains, rows=families(domains), unclaimed=unclaimed, states=states,
+        for name, current in states.items():
+            current["areas"] = status.shown_areas(current["areas"], *([f for f in some if f["domain"] == name] for some in (findings, known)))
+        return page(request, "overview.html", code, known=known, error=error, typed=typed, mailboxes=mailboxes, domains=domains, rows=families(domains), unclaimed=unclaimed, states=states,
                     changed=changed, total=total,
                     first=findings[0] if findings else None, counts={s: sum(f["severity"] == s for f in findings) for s in checks.SEVERITIES}, severity=severity,
                     findings=(shown := [f for f in findings if severity in ("", f["severity"])])[:LISTED], more=len(shown[LISTED:]), listed=len(findings),
@@ -1037,20 +1040,22 @@ def create_app(data_dir=None, secrets_dir=None) -> FastAPI:
     def show_domain(request: Request, name: str, policy: str = "", me=Depends(user)):
         row, current = domain(name, me), domain_state(name)
         with store.db() as db:
-            findings = db.execute(f"SELECT * FROM findings WHERE domain=? ORDER BY {ORDER}", (name,)).fetchall()
+            findings, known = status.findings(db, name)
             found = known_senders(db, name, current)
             step = senders.advice(db, name, current, found, row["use"]) if current and current["checked_at"] else None
             again = senders.returned(db, name).get(name, (0, 0))
             servers = db.execute("SELECT value FROM dns_records WHERE domain=? AND kind='MX'", (name,)).fetchone()
         dmarc = current["facts"].get("dmarc") if current else None
-        no_spf = any(f["key"] == "spf-missing" for f in findings)
+        no_spf = any(f["key"] == "spf-missing" for f in findings + known)
         # The use changes nothing for a subdomain that follows the policy of another domain.
         ask_use = bool(current and current["checked_at"] and not current["internal"] and (no_spf or not step or step["state"] != "inherited"))
         unused = ask_use and no_spf and not row["use"] and senders.looks_unused(current, found)
         receives = bool(servers) and any(v.split()[-1] != "." for v in json.loads(servers["value"] or "[]"))
         about = {"facts": current["facts"] if current else {}, "areas": current["areas"] if current else {}, "internal": bool(current and current["internal"]),
-                 "checked": bool(current and current["checked_at"]), "findings": findings, "step": step}
-        return domain_page(request, row, "overview", current, findings=findings, protection=status.protection(about), next_step=status.next_step(about),
+                 "checked": bool(current and current["checked_at"]), "findings": findings, "acknowledged": known, "step": step}
+        if current:
+            current["areas"] = status.shown_areas(current["areas"], findings, known)
+        return domain_page(request, row, "overview", current, findings=findings, known=known, protection=status.protection(about), next_step=status.next_step(about),
                            counts={s: sum(f["severity"] == s for f in findings) for s in checks.SEVERITIES},
                            map=mailmap.picture(found, dmarc, policy), choices=senders.DECISIONS, handed=again[0], ask_use=ask_use, unused=unused, receives=receives, step=step,
                            np_record=senders.record_with_np(dmarc["record"]) if dmarc else "", ask=sum(g["ask"] for g in found),
@@ -1092,6 +1097,28 @@ def create_app(data_dir=None, secrets_dir=None) -> FastAPI:
         monitor.request(name)
         return go(f"/domains/{name}")
 
+    @app.post("/domains/{name}/acknowledge")
+    def acknowledge(request: Request, name: str, key: Annotated[str, Form()], severity: Annotated[str, Form()] = "", note: Annotated[str, Form()] = "",
+                    undo: Annotated[str, Form()] = "", back: Annotated[str, Form()] = "", me=Depends(user)):
+        """Somebody knows a finding and accepts it, for everybody who sees the domain. It stays on the page of the domain."""
+        domain(name, me)
+        with store.db() as db:
+            found = db.execute("SELECT * FROM findings WHERE domain=? AND key=?", (name, key)).fetchone()
+            if found is None:
+                tell(request, "This issue is no longer present.")
+            elif undo:
+                db.execute("DELETE FROM acknowledged WHERE domain=? AND key=?", (name, key))
+                tell(request, f"This issue is open again: {found['title']}.")
+            elif key.startswith("change-"):
+                raise HTTPException(400, "Confirm this change instead of acknowledging it.")
+            elif found["severity"] != severity:  # a check in between changed what this person has read
+                tell(request, "This issue has changed in the meantime. Read it again before you acknowledge it.")
+            else:
+                db.execute("INSERT OR REPLACE INTO acknowledged (domain, key, area, severity, about, person, note, at) VALUES (?,?,?,?,?,?,?,?)",
+                           (name, key, found["area"], severity, found["about"], me["name"], " ".join(note.split())[:500], now()))
+                tell(request, f"Acknowledged: {found['title']}. It stays on the page of {name}.")
+        return go(f"/domains/{name}" if not back else f"/?severity={back}" if back in checks.SEVERITIES else "/")
+
     @app.get("/domains/{name}/senders")
     def show_senders(request: Request, name: str, me=Depends(user)):
         row, current = domain(name, me), domain_state(name)
@@ -1124,7 +1151,7 @@ def create_app(data_dir=None, secrets_dir=None) -> FastAPI:
     def dns_page(request, name, me, status=200, error="", typed=None):
         row, current = domain(name, me), domain_state(name)
         with store.db() as db:
-            findings = db.execute(f"SELECT * FROM findings WHERE domain=? ORDER BY {ORDER}", (name,)).fetchall()
+            findings = db.execute(f"SELECT * FROM findings f WHERE domain=? ORDER BY {ORDER}", (name,)).fetchall()
             records = db.execute("SELECT * FROM dns_records WHERE domain=? AND kind!='CNAME'", (name,)).fetchall()
             changes = db.execute("SELECT * FROM dns_changes WHERE domain=? ORDER BY at DESC, id DESC LIMIT 50", (name,)).fetchall()
             extra = [r[0] for r in db.execute("SELECT name FROM extra_names WHERE domain=? ORDER BY name", (name,))]

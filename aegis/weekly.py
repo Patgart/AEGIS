@@ -53,6 +53,8 @@ def _about(s, changed) -> list[str]:
         lines.append(f"  {len(s['serious']) - 5} more critical or high problems.")
     if medium:
         lines.append(f"  {medium} medium {'point' if medium == 1 else 'points'} to improve.")
+    if known := len(s["acknowledged"]):
+        lines.append(f"  {known} acknowledged {'issue is' if known == 1 else 'issues are'} left out.")
     for c in changed:
         day, outcome = f"{datetime.fromtimestamp(c['at'], UTC):%Y-%m-%d}", (c["outcome"] or {}).get("state")
         lines.append(f"  DNS change on {day}: {c['kind']} of {c['name']}" + (f", {OUTCOME[outcome]}" if outcome in OUTCOME else ""))
