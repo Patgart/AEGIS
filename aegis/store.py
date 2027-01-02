@@ -85,6 +85,9 @@ CREATE TABLE IF NOT EXISTS findings (
   domain TEXT NOT NULL, key TEXT NOT NULL, area TEXT NOT NULL, severity TEXT NOT NULL,
   title TEXT NOT NULL, text TEXT NOT NULL, fix TEXT NOT NULL, record TEXT NOT NULL,
   since INTEGER NOT NULL, PRIMARY KEY (domain, key));
+CREATE TABLE IF NOT EXISTS acknowledged (    -- findings that somebody knows and accepts; monitor.py ends this when they get worse or are over
+  domain TEXT NOT NULL, key TEXT NOT NULL, area TEXT NOT NULL, severity TEXT NOT NULL, about TEXT,
+  person TEXT NOT NULL, note TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (domain, key));
 CREATE TABLE IF NOT EXISTS alerts_sent (
   recipient TEXT NOT NULL, domain TEXT NOT NULL, key TEXT NOT NULL, level INTEGER NOT NULL,
   title TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (recipient, domain, key));
@@ -109,6 +112,7 @@ CREATE TABLE IF NOT EXISTS claims (
 # Columns added after the first version of their table: (table, column, definition)
 ADDED = (
     ("findings", "seen", "INTEGER NOT NULL DEFAULT 0"),  # last check that really found it
+    ("findings", "about", "TEXT"),  # list of the names or senders it is about, NULL until the first check after the update
     ("dns_changes", "outcome", "TEXT"),  # result of the 14-day watch
     ("dns_changes", "confirmed_by", "TEXT"),  # who said that the change was meant, NULL while nobody did
     ("dns_changes", "note", "TEXT NOT NULL DEFAULT ''"),  # a comment, with the name of its author

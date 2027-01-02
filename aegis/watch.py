@@ -106,7 +106,7 @@ def run(db, domain, result, now) -> None:
         previous = "\n".join(f'{change["name"]}. TXT "{v}"' for v in json.loads(change["old"]))
         result.add(f"watch:{change['id']}", "mail", "high", f"Mail got worse after the {change['kind']} change", text,
                    "Check whether these senders are yours. If so, publish the previous record again"
-                   + (", shown here," if previous else "") + " or correct the new one.", previous)
+                   + (", shown here," if previous else "") + " or correct the new one.", previous, about=[h["net"] for h in harmed])
 
 
 def _strength(values, own_record=True) -> tuple[int, int, int]:

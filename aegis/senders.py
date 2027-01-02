@@ -427,21 +427,21 @@ def examine(db, domain, result) -> None:
                    _names(drops, lambda d: f"{d['sender']} fell from {d['before']:.0f} % to {d['now']:.0f} %") + ". This compares the latest three days "
                    "of reports with the weeks before. AEGIS saw no change in your DNS that explains it.",
                    "Ask who runs this sender what changed. Common causes are a new signing key that is not published, a new server, or a new "
-                   "service that changes mails after signing.")
+                   "service that changes mails after signing.", about=[d["sender"] for d in drops])
     if fresh := _fresh(db, domain, everyone):
         failed = sum(g["failed"] for g in fresh)
         result.add("sender-new", "mail", "high" if failed >= max(100, 0.01 * sum(g["mails"] for g in everyone)) else "medium",
                    "A new sender fails DMARC" if len(fresh) == 1 else f"{len(fresh)} new senders fail DMARC",
                    _names(fresh, lambda g: f"{g['sender']} ({g['failed']:,} failing mails)") + ". Seen for the first time in the last 14 days.",
                    "Decide on the Senders page whether this mail is yours. If it is, set the service up for your domain. If it is not, "
-                   "somebody forges your domain.")
+                   "somebody forges your domain.", about=[g["sender"] for g in fresh])
     if found := [g for g in everyone if spf_only(g)]:
         listed = _names(found, lambda g: f"{g['sender']} ({g['mails']:,} mails)")
         result.add("sender-spf-only", "mail", "medium",
                    ("A sender passes" if len(found) == 1 else f"{len(found)} senders pass") + " DMARC only through SPF",
                    f"{listed}. This mail has no valid DKIM signature of your domain.",
                    "Let these services sign with DKIM for your domain, best before you choose a stricter policy. If one of them only checks your "
-                   "mail and hands it back to your own mail server, mark it on the Senders page. It then needs no signature.")
+                   "mail and hands it back to your own mail server, mark it on the Senders page. It then needs no signature.", about=[g["sender"] for g in found])
 
 
 # --- the next step for the policy --------------------------------------------------------------

@@ -10,7 +10,7 @@ from cryptography.exceptions import UnsupportedAlgorithm
 from cryptography.hazmat.primitives.asymmetric.rsa import RSAPublicKey
 from cryptography.hazmat.primitives.serialization import load_der_public_key
 
-from . import dnssec, incoming, spf
+from . import dnssec, incoming, spf, watch
 from .dnsclient import ALL_SUFFIXES, Answer, is_name, registrable, within
 from .web_fetch import FetchError, fetch
 
@@ -78,9 +78,10 @@ class Result:
     facts: dict = field(default_factory=dict)
     internal: bool = False
 
-    def add(self, key, area, severity, title, text, fix, record=""):
+    def add(self, key, area, severity, title, text, fix, record="", about=()):
+        """about: what exactly has this problem, if the key does not say it. A new name in it ends an acknowledgement."""
         self.findings.append({"key": key, "area": area, "severity": severity, "title": title, "text": text,
-                              "fix": fix, "record": record})
+                              "fix": fix, "record": record, "about": json.dumps(sorted(set(about)))})
 
     def doubt(self, area, reason):
         self.unknown.setdefault(area, [])
@@ -399,7 +400,7 @@ def _spf(r, dns, domain, reports):
     if tree.bad:
         where, word, reason = tree.bad[0]
         r.add("spf-syntax", "mail", "high", "The SPF record contains an error",
-              f"{where} contains '{word[:100]}'. {reason + ' ' if reason else ''}SPF fails for all mail.", "Correct or remove this entry.")
+              f"{where} contains '{word[:100]}'. {reason + ' ' if reason else ''}SPF fails for all mail.", "Correct or remove this entry.", about=[word])
     if tree.lookups > spf.MAX_LOOKUPS:
         r.add("spf-lookups", "mail", "high", f"SPF needs {tree.lookups} DNS lookups, but only 10 are allowed",
               "Many receivers stop at the tenth lookup and treat SPF as failed.",
@@ -407,7 +408,7 @@ def _spf(r, dns, domain, reports):
     if len(tree.void) > spf.MAX_VOID:
         r.add("spf-void", "mail", "high", f"{len(tree.void)} SPF entries find nothing, but only 2 may",
               f"No DNS record answers for {', '.join(tree.void[:5])}. Receivers that follow the standard then treat SPF as failed.",
-              "Remove these entries or correct the names.")
+              "Remove these entries or correct the names.", about=tree.void)
     for name, count in tree.crowded:
         r.add(f"spf-mx:{name}", "mail", "high", f"The mx entry for {name} leads to {count} mail servers, but only 10 are allowed",
               "Receivers that follow the standard then treat SPF as failed.", "Replace the mx entry with the addresses of the servers that send mail.")
@@ -430,7 +431,8 @@ def _spf(r, dns, domain, reports):
     if tree.wide:
         r.add("spf-wide", "forgery", "high", "SPF allows a large part of the internet to send as you",
               _listed([f"{entry}{'' if where == domain else f' in the record of {where}'}" for where, entry in tree.wide]) + " covers far more servers than any mail service has.",
-              "Replace such an entry with the addresses of your own servers. If it is in the record of a service, remove the include and tell the service.")
+              "Replace such an entry with the addresses of your own servers. If it is in the record of a service, remove the include and tell the service.",
+              about=[entry for _, entry in tree.wide])
     return None
 
 
@@ -491,7 +493,7 @@ def _mta_sts(r, dns, domain, hosts, found, get):
               "The MTA-STS policy does not name all mail servers",
               f"Missing: {', '.join(missed[:5])}." + (" Senders that follow the policy refuse to deliver to them."
                                                        if mode == "enforce" else " The policy is in test mode."),
-              "Add these servers to the policy file, then change the id in the _mta-sts record.")
+              "Add these servers to the policy file, then change the id in the _mta-sts record.", about=missed)
     return None
 
 
@@ -524,7 +526,7 @@ def _senders(r, dns, domain, reports, now):
               f"{listed}{more}. " + ("Some of this mail has no DKIM signature of your domain and now fails DMARC."
                                      if alone else "The mail still passes DMARC through DKIM."),
               "Add it to SPF again only if you know this server and it sends for you. Whoever runs a server in your SPF record can send as you. "
-              "If you removed it on purpose, no action is needed.")
+              "If you removed it on purpose, no action is needed.", about=[watch.network(s.ip) for s in missed])
     r.facts["dkim"] = {}
     for s in reports.selectors[:MAX_SELECTORS]:
         answer = dns.get(s.name, "TXT")
@@ -638,7 +640,7 @@ def _dead(r, dns, rdap, key, area, subject, target, fix, extra=""):
     title = {"critical": f"{subject} leads to a domain nobody owns",
              "high": f"{subject} leads to a name others may be able to take over",
              "medium": f"{subject} leads nowhere"}[severity]
-    return r.add(f"dead:{key}", area, severity, title, text + (extra if severity != "medium" else ""), fix)
+    return r.add(f"dead:{key}", area, severity, title, text + (extra if severity != "medium" else ""), fix, about=[target])
 
 
 # --- is the zone healthy? ----------------------------------------------------------------------

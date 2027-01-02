@@ -117,7 +117,7 @@ def test_domain(admin):
 
 def test_leftovers_of_a_removed_domain_are_not_shown(admin):
     with admin.app_.state.store.db() as db:
-        db.execute("INSERT INTO findings VALUES ('gone.example.com','spf-all','forgery','critical','t','t','f','',1,1)")
+        db.execute("INSERT INTO findings (domain, key, area, severity, title, text, fix, record, since, seen) VALUES ('gone.example.com','spf-all','forgery','critical','t','t','f','',1,1)")
     assert "gone.example.com" not in admin.get("/").text
 
 

@@ -12,7 +12,7 @@ D = "example.com"
 
 
 def finding(db, name, key, severity, title):
-    db.execute("INSERT INTO findings VALUES (?,?,?,?,?,?,?,?,?,?)", (name, key, "mail", severity, title, "t", "f", "", 1, 1))
+    db.execute("INSERT INTO findings (domain, key, area, severity, title, text, fix, record, since, seen) VALUES (?,?,?,?,?,?,?,?,?,?)", (name, key, "mail", severity, title, "t", "f", "", 1, 1))
 
 
 def test_for_all_and_for_one_domain(admin):  # noqa: F811

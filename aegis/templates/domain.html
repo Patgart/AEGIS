@@ -1,6 +1,6 @@
 {% extends "domain_base.html" %}
 {% from "parts.html" import area, pct, bar, permission, compared, record, issues, sign, copy, wide_name %}
-{% block kind %}{{ "split" if findings and state and state.checked_at }}{% endblock %}
+{% block kind %}{{ "split" if (findings or known) and state and state.checked_at }}{% endblock %}
 {% block plate %}{% if state and state.checked_at %}{% set urgent = findings and findings[0].severity != "medium" %}
 <section class="plate" aria-label="State and next step"><div><h2>State</h2><p class="big">{{ protection[1] }}.</p>
 <p class="muted">{% if mails %}<strong>{{ pct(passed, mails) }}</strong> of {{ "{:,}".format(mails) }} mails in the last 30 days pass DMARC.{% if again %} Another {{ "{:,}".format(again) }} mails are left out, because your mail security service only handed them back to you.{% endif %} <a href="/domains/{{ d.name }}/senders">{% if ask %}{{ ask }} {{ "sender needs" if ask == 1 else "senders need" }} your decision{% else %}See who sends them{% endif %}</a>{% else %}No reports cover the last 30 days.{% endif %}</p></div>
@@ -19,9 +19,12 @@
 {% else %}<p>AEGIS needs this to choose the right records and the right goal.</p>{% endif %}
 {{ use_form() }}{% endif %}
 <h2>What to fix</h2>
-{% if findings %}{{ issues(findings) }}<div class="rest" aria-hidden="true"><p>Choose an issue to read why it matters and what to do.</p></div>
+{% if findings or known %}<div class="rest" aria-hidden="true"><p>Choose an issue to read why it matters and what to do.</p></div>{% endif %}
+{% if findings %}{{ issues(findings) }}
 {% elif state.internal %}<p>Not checked.</p>
-{% else %}<p>Nothing was found in the parts AEGIS could check.</p>{% endif %}
+{% else %}<p>{% if known %}No other issue was found in the parts AEGIS could check.{% else %}Nothing was found in the parts AEGIS could check.{% endif %}</p>{% endif %}
+{% if known %}<div class="sh"><h2 id="acknowledged">Acknowledged</h2><p class="muted">Left out of the overview, the navigation and new alerts</p></div>
+{{ issues(known, place="known") }}{% endif %}
 <p class="muted">Checked {{ state.checked_at|ago }}, then every hour.</p>
 {% if ask_use and d.use %}<div id="use">{% with place = "use" %}{% include "note.html" %}{% endwith %}<details><summary>Used for: {{ uses[d.use]|lower }}</summary>
 {{ use_form() }}</details></div>{% endif %}

@@ -288,6 +288,6 @@ def remove_domain(store, name):
             db.execute(f"DELETE FROM {table} WHERE domain=?", (name,))
         db.execute("DELETE FROM messages WHERE domain=? OR domain LIKE ?", (name, "%." + name))
         db.execute("DELETE FROM domains WHERE name=?", (name,))
-        for table in ("domain_state", "extra_names", "log_names", "log_looks", "dns_records", "dns_changes", "findings", "alerts_sent", "claims", "decisions"):
+        for table in ("domain_state", "extra_names", "log_names", "log_looks", "dns_records", "dns_changes", "findings", "acknowledged", "alerts_sent", "claims", "decisions"):
             db.execute(f"DELETE FROM {table} WHERE domain=?", (name,))
         request_full_scan(db)

@@ -110,11 +110,12 @@ def system_items(store) -> list[dict]:
 
 
 def domain_items(db) -> list[dict]:
-    """Findings that a later check has confirmed."""
+    """Findings that a later check has confirmed and nobody has acknowledged."""
     return [{"domain": r["domain"], "key": r["key"], "level": LEVELS[r["severity"]], "severity": r["severity"],
              "title": r["title"], "text": f"{r['text']}\nWhy this matters: {explain.why(r['key'])}\nWhat to do: {r['fix']}"} for r in db.execute(
                  "SELECT f.* FROM findings f JOIN domain_state s ON s.domain=f.domain "
-                 "WHERE f.severity IN ('critical','high') AND s.checked_at>f.since ORDER BY f.domain, f.since")]
+                 "WHERE f.severity IN ('critical','high') AND s.checked_at>f.since "
+                 "AND NOT EXISTS (SELECT 1 FROM acknowledged a WHERE a.domain=f.domain AND a.key=f.key) ORDER BY f.domain, f.since")]
 
 
 def recipients(store, config) -> dict:

@@ -81,7 +81,7 @@ def test_users_cannot_open_administrator_pages(site):
             continue
         for method in route.methods - {"HEAD"}:
             url = path.replace("{name}", "one.com").replace("{domain_name}", "one.com").replace("{mailbox_id}", "1").replace("{user_id}", "1").replace("{invitation_id}", "1")
-            data = {"sender": "x", "person": "1", "decision": "approve", "confirm": "yes", "email": "x@example.com", "role": "admin", "names": "", "use": "people", "change": "1"}
+            data = {"sender": "x", "person": "1", "decision": "approve", "confirm": "yes", "email": "x@example.com", "role": "admin", "names": "", "use": "people", "change": "1", "key": "k"}
             r = anna.request(method, url, **({"data": data} if method == "POST" else {}), follow_redirects=False)
             assert r.status_code in (403, 404), (method, path, r.status_code)
             tried += 1

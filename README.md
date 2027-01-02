@@ -2,7 +2,7 @@
 
 AEGIS is a self-hosted DMARC and DNS security monitor.
 
-**Version 0.21.0 is a beta version.** It reads DMARC reports from existing mailboxes without changing them, checks the DNS of your domains every hour and shows what to fix. It compares the reports for 14 days after each change and can send alerts by email, also when a working sender starts to fail, a new sender fails, or somebody changes an important DNS record. It draws the way of your mail from each sender through SPF and DKIM to the mailbox, shows in the picture what a stricter policy would do, explains for each sender how SPF and DKIM lead to its DMARC result, marks what changes in a record, explains each finding, lets you sort the senders, also several at once, and tells you when a stricter DMARC policy is safe. It also reads TLS reports, guides you to MTA-STS or DANE, sends a weekly status mail and has a management overview for printing. Other people can add their own domains after they prove control of them.
+**Version 0.22.0 is a beta version.** It reads DMARC reports from existing mailboxes without changing them, checks the DNS of your domains every hour and shows what to fix. It compares the reports for 14 days after each change and can send alerts by email, also when a working sender starts to fail, a new sender fails, or somebody changes an important DNS record. It draws the way of your mail from each sender through SPF and DKIM to the mailbox, shows in the picture what a stricter policy would do, explains for each sender how SPF and DKIM lead to its DMARC result, marks what changes in a record, explains each finding, lets you sort the senders, also several at once, and tells you when a stricter DMARC policy is safe. It also reads TLS reports, guides you to MTA-STS or DANE, sends a weekly status mail and has a management overview for printing. Other people can add their own domains after they prove control of them.
 
 ## Start
 
@@ -73,6 +73,8 @@ AEGIS never changes DNS. If something could not be checked, the column says so a
 After a change of DMARC, SPF or DKIM, AEGIS compares the reports before and after it for 14 days. It reports senders whose mail passes less often or is newly blocked.
 
 **Some changes need your confirmation.** When the name servers, mail servers or the DNSSEC entry (DS) change, or the DMARC policy becomes weaker, AEGIS raises a problem and sends an alert, because somebody who takes over a domain would do the same. It stays open until a person selects **We made this change** on the page of the domain or the old value is back. Confirm a planned change after you made it.
+
+**Acknowledge what you know and accept.** Open an issue, choose **Acknowledge this issue** and, if you like, write down the reason. The issue then no longer counts in the overview, the navigation, the weekly mail and the management overview, and causes no new alert. The page of the domain still lists it under **Acknowledged**, with the person and the reason, and there you can open it again. This applies to everybody who sees the domain. AEGIS opens an issue again by itself if it gets worse, concerns another name or sender, or comes back after it was solved. The advice about the DMARC policy still counts acknowledged issues, because they can still do harm. A change that needs confirmation cannot be acknowledged.
 
 ## Tighten the DMARC policy
 
